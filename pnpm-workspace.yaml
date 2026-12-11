@@ -1,0 +1,11 @@
+allowBuilds:
+  '@apollo/protobufjs': false
+  '@nestjs/core': false
+
+overrides:
+  minimatch@>=11.0.6 <=11.0.9: ^11.0.10
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  '@graphql-tools/utils@>=10.10.1 <=12.0.1': ^12.0.2
+  katex@>=0.11.0 <0.18.2: ^0.18.2
+
+  ws@>=8.0.0 <8.23.0: 8.23.0

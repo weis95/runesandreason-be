@@ -1,0 +1,356 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  Headers,
+  HttpException,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+  Res,
+  ServiceUnavailableException,
+  StreamableFile,
+  UnauthorizedException,
+  type RawBodyRequest,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { promisify } from 'node:util';
+import { z } from 'zod';
+import { env } from '../config/env.config.js';
+import { CourseStore, deathsSchema } from './course.store.js';
+import type { Frame } from './encounter-frame.js';
+import { encounter, isBossOrder } from './encounters.js';
+import { advanced, freeIds, winningMoves } from './quests.js';
+
+import { SignedServiceWebhook } from '../security/submission.guard.js';
+
+const derive = promisify(scrypt);
+const credentials = z.object({
+  email: z
+    .email()
+    .max(254)
+    .transform((s) => s.toLowerCase()),
+  password: z.string().min(10).max(128),
+  name: z.string().trim().min(1).max(70).optional(),
+  answers: z.array(z.number().int()).max(freeIds.length).default([]),
+  deaths: deathsSchema.default({}),
+  completionDates: z
+    .array(
+      z.iso
+        .datetime()
+        .refine((date) => Date.parse(date) <= Date.now() + 60000)
+        .nullable(),
+    )
+    .max(freeIds.length)
+    .default([]),
+});
+const movesSchema = z.object({
+  moves: z.array(z.number().int().min(0).max(6)).max(8),
+  order: z.array(z.number().int()).refine(isBossOrder).optional(),
+});
+const cookieOptions = {
+  httpOnly: true,
+  secure: env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/',
+};
+const sessionToken = (cookie = '') =>
+  cookie.match(/(?:^|;\s*)laerred_session=([a-f0-9]{64})(?:;|$)/)?.[1] ?? '';
+const attempts = new Map<string, { count: number; until: number }>();
+const checkoutSchema = z.object({
+  id: z.string(),
+  url: z.url().nullable(),
+  status: z.string(),
+  payment_status: z.string(),
+  client_reference_id: z.string().nullable(),
+  metadata: z.object({ laerred_product: z.string().optional() }).nullish(),
+  amount_total: z.number().nullable(),
+  currency: z.string().nullable(),
+});
+async function stripe(path: string, body?: URLSearchParams, key?: string) {
+  if (!env.STRIPE_SECRET_KEY)
+    throw new ServiceUnavailableException(
+      'Checkout is awaiting payment setup. Your quest progress is saved.',
+    );
+  const res = await fetch('https://api.stripe.com/v1/checkout/sessions' + path, {
+    method: body ? 'POST' : 'GET',
+    body,
+    headers: {
+      ...(key ? { 'Idempotency-Key': key } : {}),
+      Authorization: 'Bearer ' + env.STRIPE_SECRET_KEY,
+    },
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => {
+    throw new ServiceUnavailableException('Checkout is temporarily unavailable.');
+  });
+  if (!res.ok) throw new ServiceUnavailableException('Checkout is temporarily unavailable.');
+  return checkoutSchema.parse(await res.json());
+}
+
+@Controller('course')
+export class CourseController {
+  constructor(private readonly store: CourseStore) {}
+  @Header('Cache-Control', 'private, no-store') @Get('me') me(@Headers('cookie') cookie: string) {
+    const user = this.store.learner(sessionToken(cookie));
+    return {
+      account: user ? this.store.view(user) : null,
+      paymentPending: Boolean(user?.checkout && !user.paid),
+    };
+  }
+  @Post('reconcile') async reconcile(@Headers('cookie') cookie: string) {
+    const user = this.store.require(sessionToken(cookie));
+    if (user.checkout && !user.paid) {
+      const session = await stripe('/' + encodeURIComponent(user.checkout));
+      this.fulfill(session, user.id);
+      user.paid = this.store.byId(user.id)!.paid;
+    }
+    return { account: this.store.view(user) };
+  }
+  private fulfill(session: z.infer<typeof checkoutSchema>, owner: string) {
+    if (
+      session.payment_status === 'paid' &&
+      session.client_reference_id === owner &&
+      session.amount_total === 2900 &&
+      session.currency === 'eur'
+    ) {
+      this.store.db
+        .prepare('UPDATE learners SET paid=1 WHERE id=? AND (checkout=? OR ?=1) AND paid=0')
+        .run(owner, session.id, session.metadata?.laerred_product === 'lantern-guild' ? 1 : 0);
+    }
+  }
+  @SignedServiceWebhook()
+  @Post('payments/webhook')
+  webhook(@Req() req: RawBodyRequest<Request>, @Headers('stripe-signature') signature = '') {
+    if (!env.STRIPE_WEBHOOK_SECRET)
+      throw new ServiceUnavailableException('Webhook is not configured.');
+    const parts = signature.split(',');
+    const timestamp = parts.find((p) => p.startsWith('t='))?.slice(2);
+    if (
+      !req.rawBody ||
+      !timestamp ||
+      !/^\d+$/.test(timestamp) ||
+      Math.abs(Date.now() / 1000 - Number(timestamp)) > 300
+    )
+      throw new BadRequestException('Invalid payment signature.');
+    const expected = createHmac('sha256', env.STRIPE_WEBHOOK_SECRET)
+      .update(timestamp + '.')
+      .update(req.rawBody)
+      .digest();
+    if (
+      !parts.some(
+        (p) =>
+          /^v1=[a-f0-9]{64}$/.test(p) && timingSafeEqual(expected, Buffer.from(p.slice(3), 'hex')),
+      )
+    )
+      throw new BadRequestException('Invalid payment signature.');
+    const event = z
+      .object({ type: z.string(), data: z.object({ object: z.unknown() }) })
+      .parse(req.body);
+    if (
+      [
+        'checkout.session.completed',
+        'checkout.session.async_payment_succeeded',
+        'checkout.session.async_payment_failed',
+      ].includes(event.type)
+    ) {
+      const session = checkoutSchema.parse(event.data.object);
+      if (session.client_reference_id) {
+        const owner = this.store.byId(session.client_reference_id);
+        if (event.type === 'checkout.session.async_payment_failed') {
+          if (
+            owner?.checkout === session.id ||
+            session.metadata?.laerred_product === 'lantern-guild'
+          )
+            this.store.db
+              .prepare('INSERT OR IGNORE INTO failed_checkouts VALUES(?)')
+              .run(session.id);
+          return { received: true };
+        }
+        if (
+          owner &&
+          !owner.paid &&
+          !owner.checkout &&
+          session.metadata?.laerred_product !== 'lantern-guild'
+        )
+          throw new ServiceUnavailableException('Checkout is being recorded.');
+        this.fulfill(session, session.client_reference_id);
+      }
+    }
+    return { received: true };
+  }
+  @Post('auth/:mode') async auth(
+    @Param('mode') mode: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const data = credentials.safeParse(body);
+    if (!data.success || !['register', 'login'].includes(mode))
+      throw new BadRequestException('Enter a valid email and a password of 10–128 characters.');
+    const { email, name, password, answers, completionDates, deaths } = data.data;
+    const now = Date.now();
+    for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
+    const key = JSON.stringify([res.req.ip, email]);
+    const window = attempts.get(key) ?? { count: 0, until: now + 60000 };
+    attempts.set(key, window);
+    if (++window.count > 20)
+      throw new HttpException('Too many requests. Try again in a minute.', 429);
+    let user = this.store.byEmail(email);
+    const salt = mode === 'login' && user ? user.salt : randomBytes(16).toString('hex');
+    const hash = (await derive(password, salt, 64)) as Buffer;
+    if (mode === 'register') {
+      if (!name) throw new BadRequestException('Enter the name for your certificate.');
+      user = this.store.create(email, name, hash.toString('hex'), salt);
+    } else if (!user || !timingSafeEqual(hash, Buffer.from(user.hash, 'hex')))
+      throw new UnauthorizedException('Check your email and password.');
+    this.store.merge(user, answers, completionDates, deaths);
+    if (mode === 'login') {
+      this.store.db
+        .prepare('INSERT INTO login_events(learner,occurred_at) VALUES(?,?)')
+        .run(user.id, new Date().toISOString());
+    }
+    res.cookie('laerred_session', this.store.session(user.id), {
+      ...cookieOptions,
+      maxAge: 30 * 86400000,
+    });
+    return { account: this.store.view(user), paymentPending: Boolean(user.checkout && !user.paid) };
+  }
+  @Post('logout') logout(
+    @Headers('cookie') cookie: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    this.store.db
+      .prepare('DELETE FROM sessions WHERE token=?')
+      .run(this.store.digest(sessionToken(cookie)));
+    res.clearCookie('laerred_session', cookieOptions);
+    return { ok: true };
+  }
+  @Post('checkout') async checkout(@Headers('cookie') cookie: string) {
+    const user = this.store.require(sessionToken(cookie));
+    if (user.paid) throw new ForbiddenException('Your guild membership is active.');
+    if (user.checkout) {
+      const prior = await stripe('/' + encodeURIComponent(user.checkout));
+      if (prior.payment_status === 'paid')
+        throw new BadRequestException('Payment received. Verify your membership.');
+      if (
+        prior.status === 'complete' &&
+        !this.store.db.prepare('SELECT 1 FROM failed_checkouts WHERE session=?').get(prior.id)
+      )
+        throw new BadRequestException(
+          'Your payment is processing. Check membership again when it clears.',
+        );
+      if (prior.status === 'open' && prior.url) return { url: prior.url };
+    }
+    const params = new URLSearchParams({
+      mode: 'payment',
+      'metadata[laerred_product]': 'lantern-guild',
+      client_reference_id: user.id,
+      success_url: env.SITE_URL + '/?guild=returned',
+      cancel_url: env.SITE_URL + '/',
+      'line_items[0][price_data][currency]': 'eur',
+      'line_items[0][price_data][unit_amount]': '2900',
+      'line_items[0][price_data][product_data][name]': 'Lantern Guild membership',
+      'line_items[0][quantity]': '1',
+    });
+    const session = await stripe('', params, 'guild-' + user.id + '-' + (user.checkout ?? 'first'));
+    if (!session.url) throw new ServiceUnavailableException('Checkout could not open.');
+    this.store.db
+      .prepare('UPDATE learners SET checkout=? WHERE id=? AND paid=0 AND checkout IS ?')
+      .run(session.id, user.id, user.checkout);
+    return { url: session.url };
+  }
+  @Header('Cache-Control', 'private, no-store') @Get('art/prior') portrait() {
+    return new StreamableFile(createReadStream(new URL('./hollow-prior.jpg', import.meta.url)), {
+      type: 'image/jpeg',
+    });
+  }
+  @Header('Cache-Control', 'private, no-store') @Get('quest/:id') quest(
+    @Headers('cookie') cookie: string,
+    @Param('id') raw: string,
+  ) {
+    const id = Number(raw);
+    const learner = this.store.learner(sessionToken(cookie));
+    if (learner) this.store.allowed(learner, id);
+    else if (!freeIds.includes(id)) throw new NotFoundException();
+    const data = advanced[id];
+    if (!data) throw new NotFoundException();
+    return {
+      evidence: data.evidence,
+      encounter: encounter(id),
+      instruction: data.instruction,
+    };
+  }
+  @Post('quest/:id/play') play(
+    @Headers('cookie') cookie: string,
+    @Param('id') raw: string,
+    @Body() body: unknown,
+  ): Frame {
+    const id = Number(raw);
+    const learner = this.store.learner(sessionToken(cookie));
+    if (learner) this.store.allowed(learner, id);
+    else if (!freeIds.includes(id)) throw new NotFoundException();
+    const data = movesSchema.safeParse(body);
+    if (!data.success) throw new BadRequestException();
+    return encounter(id, data.data.moves, data.data.order);
+  }
+  @Post('quest/:id/death') death(
+    @Headers('cookie') cookie: string,
+    @Param('id') raw: string,
+    @Body() body: unknown,
+  ) {
+    const user = this.store.require(sessionToken(cookie));
+    const data = z
+      .object({ event: z.uuid(), owner: z.uuid().optional(), at: z.iso.datetime().optional() })
+      .safeParse(body);
+    if (!data.success) throw new BadRequestException('Enter a valid death event UUID.');
+    if (data.data.owner && data.data.owner !== user.id) throw new ForbiddenException();
+    this.store.death(user, Number(raw), data.data.event, data.data.at);
+    return { account: this.store.view(user) };
+  }
+  @Post('quest/:id') answer(
+    @Headers('cookie') cookie: string,
+    @Param('id') raw: string,
+    @Body() body: unknown,
+  ) {
+    const data = movesSchema.safeParse(body);
+    if (!data.success) throw new BadRequestException();
+    const token = sessionToken(cookie),
+      user = this.store.learner(token),
+      id = Number(raw);
+    if (!user && !freeIds.includes(id)) throw new NotFoundException();
+    const correct = user
+      ? this.store.answer(user, id, data.data.moves, data.data.order)
+      : JSON.stringify(data.data.moves) ===
+        JSON.stringify(
+          id === 5 && data.data.order
+            ? data.data.order.map((i) => winningMoves[5][i])
+            : winningMoves[id],
+        );
+    return {
+      correct,
+      explanation: correct
+        ? advanced[id]?.lesson
+        : ((
+            {
+              3: 'Inspect both tablets. Are they current and relevant to the crossing?',
+              4: 'Rewind and test the three cases missing from the original trials.',
+              5: 'Check the mark against the grave law and try the judgment again.',
+              7: 'Check which doors the scribe can open. It needs exactly two keys.',
+            } as Record<number, string>
+          )[id] ?? advanced[id]?.lesson),
+      account: user ? this.store.view(this.store.require(token)) : null,
+    };
+  }
+  @Get('certificate/:seal') certificate(@Param('seal') seal: string) {
+    const row = this.store.db
+      .prepare('SELECT name,issued,seal FROM learners WHERE seal=?')
+      .get(seal);
+    if (!row) throw new NotFoundException('Certificate unavailable.');
+    return row;
+  }
+}

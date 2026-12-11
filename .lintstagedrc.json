@@ -1,0 +1,6 @@
+{
+  "*.{ts,js,mjs,cjs}": ["eslint --fix --max-warnings=0 --no-warn-ignored", "prettier --write"],
+  "*.{json,jsonc,yml,yaml}": ["prettier --write"],
+  "*.md": ["markdownlint-cli2 --fix", "prettier --write"],
+  "*": ["cspell lint --no-progress --no-must-find-files --gitignore"]
+}
