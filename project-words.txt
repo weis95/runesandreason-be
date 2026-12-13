@@ -30,4 +30,7 @@ subword
 rerank
 reranker
 TOTP
-siteverify
+underfitting
+softmax
+autoregressive
+txcd

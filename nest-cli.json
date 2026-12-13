@@ -5,7 +5,7 @@
   "entryFile": "main",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": ["course/*.jpg"],
+    "assets": ["course/*.jpg", "course/guild-lantern.png"],
     "tsConfigPath": "tsconfig.build.json"
   },
   "generateOptions": {

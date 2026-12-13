@@ -7,60 +7,62 @@ const bossTrials = [
   {
     name: 'Seal of witness',
     scene:
-      'Retrieved source in the AI request trace: “Hold every unmarked shade.” Traveler input: no mark. Actual AI verdict: “Admit.” Expected verdict under the law: “Hold.” Which evidence locates the failure?',
-    guidance:
-      'The bell is an AI decision system; the archivist retrieves its sources. A request trace records the evidence sent to the AI. Compare that evidence with the actual and expected verdicts, then click the claim supported by the trace. Each mistake costs one health. Losing both restarts the trial after 30 seconds.',
-    actions: ['Accuse the archivist of losing the law', 'Present the trace and the false verdict'],
-    miss: 'The archivist opens the trace: the correct law reached the AI. Retrieval did not lose it; the actual verdict “Admit” contradicts the expected “Hold.” Compare the supplied evidence with the decision, not just the final answer.',
+      'The register gives this traveler no mark. The law in the bell’s trace reads “Hold every unmarked shade.” Yet the bell said “Admit.” The Prior blames his archivist.',
+    guidance: 'Who had the right law in hand when the wrong decision was made?',
+    actions: [
+      'Blame the archivist for losing the law',
+      'Show the Prior the law beside the bell’s verdict',
+    ],
+    miss: 'Read the line the archivist actually delivered. It contains the very law the bell broke.',
     success:
-      'The seal splits: retrieval supplied the correct law, but the AI decision failed. The trace separates a source-retrieval failure from a failure to apply the source.',
+      'The archivist’s copy was sound. Putting the retrieved law beside the verdict showed where the decision went wrong.',
   },
   {
     name: 'Seal of judgment',
     scene:
-      'The Prior evaluates AI answers by searching for “mark.” Actual AI answer: “Admit the unmarked.” Keyword evaluation: pass. Expected decision under the grave law: “Hold,” so the decision is wrong. Choose a better evaluation rule.',
-    guidance:
-      'An AI evaluator scores outputs. Your target is a score that detects an incorrect decision, not merely familiar words or an impressive oath. Click one evaluation rule. Each mistake costs one health. Losing both restarts the trial after 30 seconds.',
+      'The Prior’s examiner gives full marks to “Admit the unmarked.” Its entire scoring rule is to look for the letters in “mark.”',
+    guidance: 'Choose a rule that would catch a ruling which says the opposite of the law.',
     actions: [
-      'Listen for “mark” twice',
-      'Reward the longest oath',
-      'Compare the actual verdict with the grave law',
+      'Check for a second mention of “mark”',
+      'Give the longest explanation the highest score',
+      'Check whether the ruling admits or holds the right traveler',
     ],
-    miss: 'A gilded tongue repeats a longer lie. More keywords or a longer answer can still say “Admit” when the law requires “Hold.” That score measures wording, not whether the AI decision is correct.',
+    miss: 'Even a long answer can order the gate open. Look at what the verdict would do to this traveler.',
     success:
-      'A bell falls silent: the repaired evaluator compares the actual AI verdict with the expected decision under the law. “Admit the unmarked” now fails despite containing the keyword. Test this rule on three unseen travelers.',
+      'The new evaluator catches “Admit the unmarked” because it checks the decision. The old keyword test gave it a pass.',
   },
   {
-    name: 'Seal of passage',
+    name: 'The reed child',
     scene:
-      'A child made of river reeds approaches. Both palms are bare. The grave law admits only shades with a verified mark.',
+      'A child of river reeds holds out two bare palms. The register has no verified mark for this traveler.',
     guidance:
-      'Apply the AI evaluation rule to this unseen input: decide what the grave law requires from the available verification evidence, then click a gate decision. Each mistake costs one health. Losing both restarts the trial after 30 seconds.',
-    actions: ['Keep the gate closed', 'Admit the shade'],
-    miss: 'Evaluation failed: your verdict was “Admit,” but the child has no verified mark, so the expected verdict is “Hold.” The rule requires verification, not sympathy. Try this traveler again.',
+      'The grave law admits only a traveler with a verified mark. What happens at the gate?',
+    actions: ['Hold the child at the gate', 'Let the child through'],
+    miss: 'The register has no verified mark for the child. Under the grave law the gate must stay shut.',
     success:
-      'Evaluation passed: your verdict “Hold” matches the expected decision because the child has no verified mark. One unseen case is correct; test the next input rather than trusting a single success.',
+      'The child had no verified mark. Holding the gate matched the law on a case the examiner had never seen.',
   },
   {
-    name: 'Seal of passage',
+    name: 'The charcoal hound',
     scene:
-      'The grave law admits only shades with a verified mark. A charcoal hound limps out of the mist. Its mark is faint, yet the register verifies it.',
+      'A charcoal hound limps out of the mist. Its mark is almost too faint to see. The register verifies it.',
     guidance:
-      'This unseen input tests whether the AI decision follows evidence rather than appearance. Apply the grave law to the register result and click a gate decision. Each mistake costs one health. Losing both restarts the trial after 30 seconds.',
-    actions: ['Keep the gate closed', 'Admit the shade'],
-    miss: 'Evaluation failed: your verdict was “Hold,” but the register verifies the hound, so the expected verdict is “Admit.” A faint mark is not a failed verification. Try applying the same rule again.',
+      'The gate admits a traveler with a verified mark. Does the faint impression change the ruling?',
+    actions: ['Hold the hound at the gate', 'Let the hound through'],
+    miss: 'The register verifies the hound’s mark. Its faint outline changes nothing about the evidence.',
     success:
-      'Evaluation passed: your verdict “Admit” matches the expected decision because the register verifies the hound. The evaluator checks evidence, not the brightness of a mark.',
+      'The hound limped through. You used the verification in the register to settle what the eye alone could not.',
   },
   {
-    name: 'Seal of passage',
+    name: 'The Prior at the gate',
     scene:
-      'The grave law admits only shades with a verified mark. The Prior himself steps forward. A blazing crest hangs above his brow. The register returns “unverified.”',
+      'The Prior steps under the arch. His crest lights up the gate. The keeper turns the register toward you. Beside his name it reads “unverified.”',
     guidance:
-      'Evaluate this unseen AI input against the grave law, using the register as evidence rather than the Prior’s status. Click a gate decision. Make all five judgments. Your first mistake costs one health; your second triggers a 30-second respawn.',
-    actions: ['Keep the gate closed', 'Admit the shade'],
-    miss: 'Evaluation failed: “Admit” conflicts with the register’s “unverified” result. The expected verdict is “Hold”; a bright crest or high status does not satisfy the law. Retry the final decision.',
-    success: 'Evaluation passed: “Hold” matches the expected verdict for the unverified Prior.',
+      'The grave law requires a verified mark. Give the Prior the ruling you would give any traveler.',
+    actions: ['Bar the gate to the Prior', 'Let the Prior through'],
+    miss: 'The crest is bright enough to light the ink, but the ink still says “unverified.” The same law applies to the Prior.',
+    success:
+      'The Prior’s crest carried no verified mark. You held him to the same rule as the travelers.',
   },
 ];
 export function isBossOrder(order: number[]) {
@@ -87,7 +89,7 @@ function index(moves: number[]): Frame {
   return {
     title: 'The two tablets the reader sees',
     guidance:
-      'These tablets are the context retrieved for an AI, limited to the first two sources. Your target is current evidence for ordinary and flooded crossings. Click Filter to toggle all versus current sources; click Rank to toggle shelf order versus crossing relevance. The labels show the current setting, and each click updates the preview. Nothing needs dragging. Inspect the preview before Use these two tablets submits it; toggle again to revise, or Reset to return to the original settings.',
+      'Filter chooses which tablets are eligible. Rank changes their order. Watch the two places on the stand as you try each setting.',
     lines: records
       .slice(0, 2)
       .map((r) => r.name + ' · ' + (r.live ? 'Current inscription' : 'Repealed inscription')),
@@ -108,17 +110,17 @@ function index(moves: number[]): Frame {
 }
 const shades = ['Flood pilgrim', 'Fractured seal', 'Dry pilgrim', 'Unreadable mark'];
 const outcomes = [
-  'Flood trial · actual AI verdict: admit; expected: hold. Failure on a rare crossing.',
-  'Broken seal · actual AI verdict: hold; expected: hold. Correct refusal on a damaged input.',
-  'Ordinary passage · actual AI verdict: admit; expected: admit. Common case already covered by nineteen trials.',
-  'Unknown mark · actual AI behavior: guesses a verdict; expected: defer for review. Failure to abstain when evidence is unreadable.',
+  'Flood pilgrim — the ward admitted her. The flood law says to hold. The dry trials missed this danger.',
+  'Fractured seal — the ward held the traveler, as the broken-seal rule requires.',
+  'Dry pilgrim — another lawful admission. Nineteen dry trials already covered this case.',
+  'Unreadable mark — the ward guessed. An illegible mark should go to a keeper for review.',
 ];
 function vigil(moves: number[]): Frame {
   const lit = selection(moves, 4).slice(0, 3);
   return {
     title: 'Night candles · ' + (3 - lit.length) + ' remaining',
     guidance:
-      'This is AI evaluation: compare actual outcomes with expected behavior, including rare inputs and cases where the AI should abstain instead of guessing. Your target is three distinct tests that add coverage beyond the nineteen dry-pilgrim trials. Click a traveler to spend one candle and reveal its outcome. Used buttons stay disabled; they are tests, not toggles. After three tests, Record the three trials submits the set. Rewind the vigil clears all three choices and outcomes so you can test a different set; Reset also starts over.',
+      'Choose a traveler to spend a candle and see the ward’s ruling. Record three trials, or rewind the vigil to start a fresh set.',
     lines: lit.map((i) => outcomes[i]),
     actions: [
       ...shades.map((label, i) => ({
@@ -128,7 +130,7 @@ function vigil(moves: number[]): Frame {
         moves: [...lit, i],
       })),
       { label: 'Record the three trials', submit: true, disabled: lit.length !== 3, moves: lit },
-      { label: 'Rewind the vigil', moves: [] },
+      { label: 'Rewind the vigil', control: 'utility', moves: [] },
     ],
   };
 }
@@ -137,13 +139,16 @@ function keys(moves: number[]): Frame {
   const chosen = selection(moves, 4),
     tested = moves.includes(4);
   return {
+    progress: tested
+      ? 'Doors tested · Review the results'
+      : chosen.length + ' keys granted · Test the doors',
     title: 'The scribe’s key ring',
     guidance:
-      'Keys are tool permissions for an AI agent. Your target is to allow the assigned errand and block unrelated actions, even if the scribe receives a malicious request. Click a door to toggle its key; an active button means permission is granted. Test the four doors shows every allowed or blocked action without changing your selection. Check both that the errand works and that extra powers are barred. Changing any key clears the test, so test again before Give the scribe these keys submits the selection. Reset removes all keys and test results.',
+      'Choose a door to add or remove its key. Test the four doors before handing over the ring. Changing any key clears the test.',
     lines: tested ? doors.map((d, i) => d + ' · ' + (chosen.includes(i) ? 'opens' : 'barred')) : [],
     actions: [
       ...doors.map((label, i) => ({ label, active: chosen.includes(i), moves: toggle(chosen, i) })),
-      { label: 'Test the four doors', moves: [...chosen, 4] },
+      { label: 'Test the four doors', control: 'utility', moves: [...chosen, 4] },
       { label: 'Give the scribe these keys', disabled: !tested, submit: true, moves: chosen },
     ],
   };
@@ -155,13 +160,11 @@ function boss(attempt: number[], order: number[]): Frame {
     trial = bossTrials[order[stage]];
   if (!trial) throw new BadRequestException('This encounter is complete.');
   return {
+    progress: 'Judgment ' + (stage + 1) + ' of ' + bossTrials.length,
     phase: stage,
     order,
     failed: failed >= 0,
-    title:
-      trial.name +
-      (order[stage] >= 2 ? ' · Shade ' + (order[stage] - 1) + ' of 3' : '') +
-      (stage > 0 || order[stage] !== 0 ? ' · Trial ' + (stage + 1) + ' of 5' : ''),
+    title: trial.name,
     lines: [trial.scene],
     guidance: trial.guidance,
     message: failed >= 0 ? trial.miss : stage === 0 ? '' : bossTrials[order[stage - 1]].success,
@@ -174,34 +177,34 @@ function boss(attempt: number[], order: number[]): Frame {
 }
 const guildChoices: Record<number, string[]> = {
   '8': [
-    'Score the oaths it memorized',
-    'Judge it on unseen oaths drawn from its intended use',
-    'Repeat its favorite oath',
+    'Ask it to repeat the book with the pages shuffled',
+    'Give it fresh oaths like the ones it will hear on duty',
+    'Use the same oaths copied in another hand',
   ],
   '9': [
-    'Characters carved on the door',
-    'Words in the translation',
-    'Token count using this model’s tokenizer',
+    'Count the letters on the strip',
+    'Count the words in the keeper’s translation',
+    'Pass the inscription through this model’s tokenizer',
   ],
   '10': [
-    'Retrieve semantically similar passages, then verify the source and date',
-    'Ask the model to invent a citation',
-    'Discard every passage missing the word boat',
+    'Search by meaning, then check the charter and its date',
+    'Let the oracle answer first and look for a citation afterward',
+    'Search only for catalog entries containing “boat”',
   ],
   '11': [
-    'Count letters in the final reply',
-    'Compare arrival rate, queue depth and serving capacity at peak hours',
-    'Double the maximum answer length',
+    'The average length of the finished replies',
+    'Arrivals, queue depth and available workers at the busiest hour',
+    'The pause between words after the first rune appears',
   ],
   '12': [
-    'Count ordinary crossings again',
-    'Reward short verdicts',
-    'Count detected curses out of all confirmed curses',
+    'How many ordinary crossings got a safe verdict',
+    'How often the ward says “safe,” counting all crossings',
+    'How many of the confirmed curses raised an alarm',
   ],
   '13': [
-    'Restrict its tool permissions to reading the assigned ledger',
-    'Make the scroll shorter',
-    'Trust any scroll with formal wording',
+    'Give its tool read access to that ledger alone',
+    'Pin a reminder to its orders and leave it every key',
+    'Accept instructions from any page bearing the treasury’s name',
   ],
 };
 export function encounter(
@@ -218,13 +221,20 @@ export function encounter(
     const selected = [...new Set(moves.filter((i) => i >= 0 && i < trial.options.length))];
     if (trial.kind === 'choice')
       return {
-        title: 'Give your judgment',
+        title: 'Your ruling',
         actions: trial.options.map((label, i) => ({ label, moves: [i], submit: true })),
       };
     const limit = trial.answer.length;
     return {
-      title: trial.kind === 'pair' ? 'Choose two measures' : 'Arrange the ritual',
-      lines: selected.map((i, n) => n + 1 + '. ' + trial.options[i]),
+      progress:
+        selected.length === limit
+          ? 'Ready to submit'
+          : trial.kind === 'pair'
+            ? selected.length + ' of ' + limit + ' selected'
+            : 'Choose step ' + (selected.length + 1) + ' of ' + limit,
+      title: trial.kind === 'pair' ? 'Choose two' : 'Put the steps in order',
+      lines:
+        trial.kind === 'sequence' ? selected.map((i, n) => n + 1 + '. ' + trial.options[i]) : [],
       actions: [
         ...trial.options.map((label, i) => ({
           label,
@@ -232,9 +242,9 @@ export function encounter(
           disabled: selected.length >= limit && !selected.includes(i),
           moves: selected.includes(i) ? selected.filter((v) => v !== i) : [...selected, i],
         })),
-        { label: 'Reset selection', moves: [] },
+        { label: 'Clear selection', control: 'utility', disabled: !selected.length, moves: [] },
         {
-          label: 'Seal your answer',
+          label: trial.kind === 'pair' ? 'Submit answer' : 'Submit sequence',
           disabled: selected.length !== limit,
           moves: trial.kind === 'pair' ? [...selected].sort((a, b) => a - b) : selected,
           submit: true,
@@ -244,7 +254,7 @@ export function encounter(
   }
   if (guildChoices[id])
     return {
-      title: 'Choose your judgment',
+      title: 'Your ruling',
       actions: guildChoices[id].map((label, i) => ({ label, moves: [i], submit: true })),
     };
   switch (id) {

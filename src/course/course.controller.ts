@@ -26,7 +26,8 @@ import { env } from '../config/env.config.js';
 import { CourseStore, deathsSchema } from './course.store.js';
 import type { Frame } from './encounter-frame.js';
 import { encounter, isBossOrder } from './encounters.js';
-import { advanced, freeIds, winningMoves } from './quests.js';
+import { queuePaidInvoice } from './invoice-email.js';
+import { advanced, freeIds, retryHint, winningMoves } from './quests.js';
 
 import { SignedServiceWebhook } from '../security/submission.guard.js';
 
@@ -74,9 +75,11 @@ const checkoutSchema = z.object({
   currency: z.string().nullable(),
 });
 async function stripe(path: string, body?: URLSearchParams, key?: string) {
-  if (!env.STRIPE_SECRET_KEY)
+  if (!env.STRIPE_SECRET_KEY || !/^(sk|rk)_(test|live)_/.test(env.STRIPE_SECRET_KEY))
     throw new ServiceUnavailableException(
-      'Checkout is awaiting payment setup. Your quest progress is saved.',
+      env.NODE_ENV === 'development'
+        ? 'Set STRIPE_SECRET_KEY in the backend to a Stripe secret or restricted API key.'
+        : 'Checkout is awaiting payment setup. Your quest progress is saved.',
     );
   const res = await fetch('https://api.stripe.com/v1/checkout/sessions' + path, {
     method: body ? 'POST' : 'GET',
@@ -105,12 +108,17 @@ export class CourseController {
   }
   @Post('reconcile') async reconcile(@Headers('cookie') cookie: string) {
     const user = this.store.require(sessionToken(cookie));
+    let pending = false;
     if (user.checkout && !user.paid) {
       const session = await stripe('/' + encodeURIComponent(user.checkout));
       this.fulfill(session, user.id);
       user.paid = this.store.byId(user.id)!.paid;
+      pending =
+        !user.paid &&
+        session.status !== 'expired' &&
+        !this.store.db.prepare('SELECT 1 FROM failed_checkouts WHERE session=?').get(session.id);
     }
-    return { account: this.store.view(user) };
+    return { account: this.store.view(user), paymentPending: pending };
   }
   private fulfill(session: z.infer<typeof checkoutSchema>, owner: string) {
     if (
@@ -152,6 +160,10 @@ export class CourseController {
     const event = z
       .object({ type: z.string(), data: z.object({ object: z.unknown() }) })
       .parse(req.body);
+    if (event.type === 'invoice.paid') {
+      queuePaidInvoice(this.store, event.data.object);
+      return { received: true };
+    }
     if (
       [
         'checkout.session.completed',
@@ -235,8 +247,14 @@ export class CourseController {
     if (user.paid) throw new ForbiddenException('Your guild membership is active.');
     if (user.checkout) {
       const prior = await stripe('/' + encodeURIComponent(user.checkout));
-      if (prior.payment_status === 'paid')
-        throw new BadRequestException('Payment received. Verify your membership.');
+      if (prior.payment_status === 'paid') {
+        this.fulfill(prior, user.id);
+        const updated = this.store.byId(user.id)!;
+        if (updated.paid) return { account: this.store.view(updated) };
+        throw new BadRequestException(
+          'Payment received but membership could not be verified. Contact support@runeandreason.com.',
+        );
+      }
       if (
         prior.status === 'complete' &&
         !this.store.db.prepare('SELECT 1 FROM failed_checkouts WHERE session=?').get(prior.id)
@@ -248,17 +266,31 @@ export class CourseController {
     }
     const params = new URLSearchParams({
       mode: 'payment',
+      'invoice_creation[enabled]': 'true',
+      'invoice_creation[invoice_data][metadata][laerred_product]': 'lantern-guild',
+      'invoice_creation[invoice_data][metadata][learner]': user.id,
+      'automatic_tax[enabled]': 'true',
       'metadata[laerred_product]': 'lantern-guild',
       client_reference_id: user.id,
-      success_url: env.SITE_URL + '/?guild=returned',
-      cancel_url: env.SITE_URL + '/',
-      'line_items[0][price_data][currency]': 'eur',
-      'line_items[0][price_data][unit_amount]': '2900',
-      'line_items[0][price_data][product_data][name]': 'Lantern Guild membership',
+      customer_email: user.email,
+      success_url: new URL('/?guild=returned', env.SITE_URL).href,
+      cancel_url: new URL('/', env.SITE_URL).href,
       'line_items[0][quantity]': '1',
     });
+    if (env.STRIPE_PRICE_ID) {
+      params.set('line_items[0][price]', env.STRIPE_PRICE_ID);
+    } else {
+      params.set('line_items[0][price_data][currency]', 'eur');
+      params.set('line_items[0][price_data][tax_behavior]', 'inclusive');
+      params.set('line_items[0][price_data][product_data][tax_code]', 'txcd_20060058');
+      params.set('line_items[0][price_data][unit_amount]', '2900');
+      params.set('line_items[0][price_data][product_data][name]', 'Lantern Guild membership');
+    }
     const session = await stripe('', params, 'guild-' + user.id + '-' + (user.checkout ?? 'first'));
-    if (!session.url) throw new ServiceUnavailableException('Checkout could not open.');
+    if (!session.url || session.currency !== 'eur' || session.amount_total !== 2900)
+      throw new ServiceUnavailableException(
+        'The guild price could not be verified. Please contact support.',
+      );
     this.store.db
       .prepare('UPDATE learners SET checkout=? WHERE id=? AND paid=0 AND checkout IS ?')
       .run(session.id, user.id, user.checkout);
@@ -333,16 +365,7 @@ export class CourseController {
         );
     return {
       correct,
-      explanation: correct
-        ? advanced[id]?.lesson
-        : ((
-            {
-              3: 'Inspect both tablets. Are they current and relevant to the crossing?',
-              4: 'Rewind and test the three cases missing from the original trials.',
-              5: 'Check the mark against the grave law and try the judgment again.',
-              7: 'Check which doors the scribe can open. It needs exactly two keys.',
-            } as Record<number, string>
-          )[id] ?? advanced[id]?.lesson),
+      explanation: correct ? advanced[id]?.lesson : retryHint(id),
       account: user ? this.store.view(this.store.require(token)) : null,
     };
   }

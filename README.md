@@ -51,28 +51,25 @@ client addresses. Forwarded addresses are ignored by default.
 Set the HTTPS frontend origin in `SITE_URL`. Configure a Stripe webhook for
 `POST /course/payments/webhook` (or its frontend proxy at
 `/api/course/payments/webhook`). Subscribe to `checkout.session.completed`,
-`checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` and set `STRIPE_WEBHOOK_SECRET`
+`checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `invoice.paid` and set `STRIPE_WEBHOOK_SECRET`
 to that endpoint's signing secret. Use test-mode keys and a test-mode endpoint
-together for the staging checkout.
+together for the staging checkout. Set `STRIPE_PRICE_ID` to the guild product’s
+one-time EUR 29 tax-inclusive price in that environment. Configure the self-study web-based training tax code on the Stripe product and the relevant registrations in Stripe Tax. New Checkout Sessions request automatic tax and a paid Stripe invoice. Resend sends a separate guild invoice email with the PDF after the signed invoice.paid event. Disable Stripe’s successful-payment emails if this Stripe account uses Rune & Reason for delivery.
 
 Set `RESEND_API_KEY` and `RECOVERY_FROM` to enable password reset emails from
 your verified sending domain. Reset links expire after 30 minutes. Changing the
 password invalidates existing sessions and preserves the learner's progress.
+
+The same Resend credentials deliver the congratulations email when a learner completes every quest.
+The API queues it with the final completion, retries pending deliveries, and directs feedback to
+<support@runeandreason.com>.
 
 Use an online SQLite backup (for example the sqlite3 shell's `.backup`
 command) on the persistent database. Store backups outside the application
 volume. Restore a backup to a separate database path and verify sign-in,
 membership and certificate lookup before switching deployments.
 
-## Submission verification
+## Bug report verification
 
-Create a Managed Cloudflare Turnstile widget for the public site hostname.
-Set its public key as `NEXT_PUBLIC_TURNSTILE_SITE_KEY` before building the frontend.
-Set `TURNSTILE_SECRET_KEY` and `SITE_URL` on the API. Restart after changing secrets.
-The API verifies the hostname and action and consumes the proof before each browser write.
-Stripe webhooks use their Stripe signature. Health queries and local guest moves are read-only
-or stay in the browser. Background visitor counts are skipped if interaction is needed.
-
-Local development on localhost or 127.0.0.1 uses Cloudflare's public test key pair
-by default. It requires network access to Cloudflare and simulates a successful challenge.
-Use a real widget for any shared environment. Production rejects missing or dummy secrets.
+The API issues a one-use raven riddle for each bug report. Riddles expire after ten minutes.
+Issuing riddles and submitting reports are rate limited. No external provider or key is required.

@@ -72,6 +72,17 @@ describe('rune-and-reason-be (e2e)', () => {
       expect(header).toContain('Path=/api/course/admin');
       const cookie = header.split(';')[0];
       const overview = () => request(server).get('/course/admin/overview').set('Cookie', cookie);
+      const preview = (credential: string) =>
+        request(server)
+          .post('/course/admin/preview')
+          .set('Cookie', credential)
+          .send({ id: 103, action: 'open', moves: [] });
+      await preview('laerred_session=' + store.session(learner.id)).expect(401);
+      await preview(cookie)
+        .expect(201)
+        .expect((r) =>
+          expect((r.body as { encounter: Frame }).encounter.actions.length).toBeGreaterThan(0),
+        );
       await overview()
         .expect(200)
         .expect('Cache-Control', 'private, no-store')
@@ -89,6 +100,7 @@ describe('rune-and-reason-be (e2e)', () => {
       env.ADMIN_EMAIL = owner;
       const expires = Date.now() + 60000;
       store.db.exec('UPDATE admin_sessions SET expires=0');
+      await preview(cookie).expect(401);
       await overview().expect(401);
       store.db.prepare('UPDATE admin_sessions SET expires=?').run(expires);
       await request(server).post('/course/admin/lock').set('Cookie', cookie).expect(201);
@@ -193,9 +205,87 @@ describe('rune-and-reason-be (e2e)', () => {
         expect(
           (await deliver('paid', 'checkout.session.async_payment_succeeded', 2900)).status,
         ).toBe(201);
+      const invoice = {
+        id: 'in_test',
+        status: 'paid',
+        number: 'TEST-001',
+        currency: 'eur',
+        amount_paid: 2900,
+        customer_email: user.email,
+        invoice_pdf: 'https://pay.stripe.com/invoice/test/pdf',
+        metadata: { learner: user.id, laerred_product: 'lantern-guild' },
+      };
+      async function sendInvoice(object: unknown) {
+        const payload = JSON.stringify({ type: 'invoice.paid', data: { object } });
+        const t = Math.floor(Date.now() / 1000);
+        const sig = createHmac('sha256', 'test-signing-key')
+          .update(t + '.' + payload)
+          .digest('hex');
+        await request(app.getHttpServer())
+          .post('/course/payments/webhook')
+          .set('Content-Type', 'application/json')
+          .set('stripe-signature', 't=' + t + ',v1=' + sig)
+          .send(payload)
+          .expect(201);
+      }
+      await sendInvoice({ ...invoice, id: 'in_other', metadata: {} });
+      await sendInvoice(invoice);
+      await sendInvoice(invoice);
+      expect(store.db.prepare('SELECT invoice, recipient FROM guild_invoice_emails').all()).toEqual(
+        [{ invoice: 'in_test', recipient: user.email }],
+      );
       expect(store.byId(user.id)?.paid).toBe(1);
     } finally {
       env.STRIPE_WEBHOOK_SECRET = old;
+    }
+  });
+  it('restores a completed purchase when checkout is reopened and clears expired pending state', async () => {
+    const client = request.agent(app.getHttpServer());
+    const profile = {
+      email: 'payment-return@example.test',
+      name: 'Pilgrim',
+      password: 'test-password',
+    };
+    await client.post('/course/auth/register').send(profile).expect(201);
+    const store = app.get(CourseStore);
+    const user = store.byEmail(profile.email)!;
+    store.db.prepare('UPDATE learners SET checkout=? WHERE id=?').run('session-return', user.id);
+    const previousKey = env.STRIPE_SECRET_KEY;
+    env.STRIPE_SECRET_KEY = 'rk_test_example';
+    const session = {
+      id: 'session-return',
+      url: null,
+      client_reference_id: user.id,
+      amount_total: 2900,
+      currency: 'eur',
+    };
+    const stripe = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ ...session, status: 'expired', payment_status: 'unpaid' }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ ...session, status: 'complete', payment_status: 'paid' }),
+      );
+    try {
+      await client
+        .post('/course/reconcile')
+        .send({})
+        .expect(201)
+        .expect((r) =>
+          expect(r.body).toMatchObject({ paymentPending: false, account: { paid: false } }),
+        );
+      await client
+        .post('/course/checkout')
+        .send({})
+        .expect(201)
+        .expect((r) => expect(r.body).toMatchObject({ account: { paid: true } }));
+      await client.post('/course/checkout').send({}).expect(403);
+      expect(stripe).toHaveBeenCalledTimes(2);
+      expect(stripe.mock.calls.every(([, options]) => options?.method === 'GET')).toBe(true);
+    } finally {
+      stripe.mockRestore();
+      env.STRIPE_SECRET_KEY = previousKey;
     }
   });
   it('recovers paid access once, revokes old sessions and preserves progress', async () => {
@@ -208,8 +298,12 @@ describe('rune-and-reason-be (e2e)', () => {
     let token = '';
     const mail = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
       if (typeof init?.body !== 'string') throw new Error('Missing email');
-      const message = JSON.parse(init.body) as { text: string };
-      token = message.text.match(/#([a-f0-9]{64})/)?.[1] ?? '';
+      const message = JSON.parse(init.body) as { text: string; to: string };
+      expect(message.to).toBe(email);
+      const link = new URL(message.text.match(/https?:\/\/[^\s]+/)![0]);
+      expect(link.origin).toBe(new URL(env.SITE_URL).origin);
+      expect(link.pathname).toBe('/recover');
+      token = link.hash.slice(1);
       return Promise.resolve(Response.json({ id: 'local' }));
     });
     try {
@@ -223,7 +317,17 @@ describe('rune-and-reason-be (e2e)', () => {
         client.post('/course/recovery/reset').send({ token, password: 'after-reset' });
       await client.post('/course/recovery/request').send({ email }).expect(201);
       await client.post('/course/recovery/request').send({ email }).expect(201);
+      await client
+        .post('/course/recovery/request')
+        .send({ email: 'unknown-keeper@example.test' })
+        .expect(201);
       expect(mail).toHaveBeenCalledTimes(1);
+      store.db
+        .prepare('UPDATE recovery SET expires=? WHERE learner=?')
+        .run(Date.now() + 1200000, store.byEmail(email)!.id);
+      mail.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+      await client.post('/course/recovery/request').send({ email }).expect(503);
+      // The message already in the learner’s inbox must still work.
       await reset().expect(201);
       await reset().expect(400);
       await client.get('/course/me').expect((r) => expect(r.body).toMatchObject({ account: null }));
@@ -275,7 +379,9 @@ describe('rune-and-reason-be (e2e)', () => {
       .send({ moves: [0] })
       .expect(403);
     const originalKey = env.STRIPE_SECRET_KEY;
-    env.STRIPE_SECRET_KEY = 'test';
+    const originalPrice = env.STRIPE_PRICE_ID;
+    env.STRIPE_PRICE_ID = 'price_example';
+    env.STRIPE_SECRET_KEY = 'rk_test_example';
     const store = app.get(CourseStore);
     const owner = store.byEmail(profile.email)!.id;
     await request(app.getHttpServer()).post('/course/checkout').send({}).expect(401);
@@ -296,8 +402,23 @@ describe('rune-and-reason-be (e2e)', () => {
       );
     });
     try {
+      env.STRIPE_SECRET_KEY = 'prod_example';
+      await client.post('/course/checkout').send({}).expect(503);
+      env.STRIPE_SECRET_KEY = 'pk_test_example';
+      await client.post('/course/checkout').send({}).expect(503);
+      expect(mock).not.toHaveBeenCalled();
+      env.STRIPE_SECRET_KEY = 'rk_test_example';
       await client.post('/course/checkout').send({}).expect(201);
       expect(mock.mock.calls[0][1]?.method).toBe('POST');
+      const params = mock.mock.calls[0][1]?.body as URLSearchParams;
+      expect(params.get('invoice_creation[enabled]')).toBe('true');
+      expect(params.get('automatic_tax[enabled]')).toBe('true');
+      expect(params.get('invoice_creation[invoice_data][metadata][learner]')).toBe(owner);
+      expect(params.get('invoice_creation[invoice_data][metadata][laerred_product]')).toBe(
+        'lantern-guild',
+      );
+      expect(params.get('customer_email')).toBe(profile.email);
+      expect(params.get('line_items[0][price]')).toBe('price_example');
       expect(store.byEmail(profile.email)?.checkout).toBe('checkout-example');
       await client.post('/course/checkout').send({}).expect(201);
       expect(mock.mock.calls[1][1]?.method).toBe('GET');
@@ -380,6 +501,7 @@ describe('rune-and-reason-be (e2e)', () => {
     } finally {
       mock.mockRestore();
       env.STRIPE_SECRET_KEY = originalKey;
+      env.STRIPE_PRICE_ID = originalPrice;
     }
   });
   it('grades all eight guest encounters and merges a named certificate without membership', async () => {
@@ -708,7 +830,7 @@ describe('rune-and-reason-be (e2e)', () => {
           order,
           phase: 0,
           failed: false,
-          lines: [expect.stringContaining('Prior himself')],
+          lines: [expect.stringContaining('The Prior steps under the arch')],
         }),
       );
     await guest
@@ -722,7 +844,8 @@ describe('rune-and-reason-be (e2e)', () => {
       .expect(201)
       .expect((r) => {
         const frame = r.body as Frame;
-        expect(frame.title).toBe('Seal of judgment · Trial 5 of 5');
+        expect(frame.title).toBe('Seal of judgment');
+        expect(frame.progress).toBe('Judgment 5 of 5');
         expect(frame.actions.every((action) => action.submit)).toBe(true);
       });
     for (const attempt of [moves.slice(0, 4), [1, 2, 0, 1, 0]])

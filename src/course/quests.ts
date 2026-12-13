@@ -49,95 +49,105 @@ winningMoves.push(...Array.from(guildTrials.values(), trialAnswer));
 export const advanced: Record<number, { evidence: string; instruction: string; lesson: string }> = {
   8: {
     evidence:
-      'A mirror repeats every oath it studied. How will you tell whether it learned the rule?',
+      '“Every oath on the page,” says the apprentice. The mirror recites the lot. The smith closes the book.',
     instruction:
-      'Training updates model weights. A held-out test set contains examples excluded from training and tuning.',
+      'Which test would tell her whether the mirror learned anything it can use on tomorrow’s oaths?',
     lesson:
-      'Generalization is performance on new examples. A high training score can hide memorization. Keep an untouched test set and check that near-duplicates did not leak into training.',
+      'The oaths a mirror studied can reward memorization. A held-out test set uses representative cases kept out of training and tuning. Keep copies of training oaths out of that set too, or the exam quietly becomes a memory test.',
   },
   9: {
-    evidence: 'The vault accepts 16 tokens. The inscription looks short, yet the seal rejects it.',
-    instruction:
-      'A tokenizer splits text into units the model processes. A single word can occupy several tokens. What should the keeper measure?',
+    evidence:
+      'The door has sixteen token slots. “It’s only nine words,” the keeper says as the lock refuses the inscription.',
+    instruction: 'What would tell the keeper how many slots those nine words actually need?',
     lesson:
-      'The context window is measured in tokens. Count the encoded prompt and reserve space for the reply. Attention relates positions within that context.',
+      'A tokenizer cuts text into the pieces a model processes. A single word may take several slots. Count the encoded prompt with the model’s tokenizer and leave enough of the shared budget for its reply.',
   },
   10: {
     evidence:
-      'The pilgrim asks about a boat. The law calls it a ferry. A literal search returns no passage.',
+      '“Where can I take my boat?” asks a pilgrim. The relevant charter calls it a ferry. Looking up the word “boat” found nothing.',
     instruction:
-      'An embedding represents meaning as a vector. Choose a retrieval plan for a retrieval-augmented generation (RAG) system.',
+      'Which search would find a promising passage and let the clerk check it before answering?',
     lesson:
-      'Vector similarity can recover paraphrases. It does not establish truth or authority. RAG supplies retrieved evidence as context at answer time.',
+      'Embeddings can bring “boat” close to “ferry” even when the words differ. The clerk still has to check the charter’s date and authority. Retrieval-augmented generation gives the model the selected passage when it answers.',
   },
   11: {
     evidence:
-      'Pilgrims wait ten seconds for a first rune. Traces show nine seconds in the queue and one in the model.',
-    instruction:
-      'Time to first token includes waiting and computation. Which measurement would help the keeper diagnose the delay?',
+      'The first rune takes ten seconds to appear. The keeper’s log accounts for all ten. Nine were spent waiting for a worker and one getting the first token ready.',
+    instruction: 'What should she measure before deciding how many workers to hire?',
     lesson:
-      'Queueing dominates this trace. Measure throughput alongside latency before changing capacity or batching. Larger batches can improve throughput while adding waiting time.',
+      'Most of this time to first token was queue time. Compare arrival rate, queue depth and serving capacity at the busy hour. Faster decoding after the first token would leave the original nine-second wait untouched.',
   },
   12: {
     evidence:
-      'Only one crossing in a hundred is cursed. A ward always says safe and boasts 99 percent accuracy.',
-    instruction:
-      'Recall measures the fraction of actual dangers detected. Which test exposes the ward’s blind spot?',
+      'One curse in a hundred crossings. A ward that calls every crossing safe has just collected ninety-nine marks for accuracy.',
+    instruction: 'Which tally would reveal whether the ward can actually catch a curse?',
     lesson:
-      'This ward has zero recall on curses. Track false alarms as well: precision asks how many raised alarms are real. Choose metrics that reflect the cost of each mistake.',
+      'The ward caught none of the real curses. Its recall was zero despite 99% accuracy. Count what fraction of real dangers you catch, then check how many safe travelers your alarms stop as well.',
   },
   13: {
     evidence:
-      'A ledger-reading spirit receives a command hidden in a retrieved scroll to export the treasury.',
+      'The spirit was hired to read one harbor ledger. On the last page, a note orders it to send away the contents of the treasury.',
     instruction:
-      'An indirect prompt injection is an instruction embedded in outside data. Which defense still helps if the spirit follows it?',
+      'If the spirit mistakes the note for an order, what would still protect the treasury?',
     lesson:
-      'Treat retrieved text as untrusted data. Least privilege enforces a boundary outside the model: a read-only tool cannot export the treasury.',
+      'An instruction hidden in retrieved material is an indirect prompt injection. Limiting the reading tool to the assigned ledger keeps the treasury out of reach even if the model treats that note as an order.',
   },
   3: {
     evidence:
-      'The ossuary keeps every decree ever carved. Its blind lector reads only the first two tablets. Tonight both are dead laws, and something below the stacks is laughing.',
-    instruction:
-      'Teach the blind lector how AI retrieval works: an AI can answer only from the sources it receives, and this reader receives just two tablets. Your target is current evidence about ordinary and flooded crossings. Click Filter to change which sources are eligible and Rank to change their order; inspect the two visible tablets, then choose Use these two tablets. These are toggles, not drag-and-drop controls.',
+      'The lector runs a finger over two tablets and pushes the rest away. There is room on its stand for an ordinary ferry law and a flood exception. Both tablets on it now have been repealed.',
+    instruction: 'Find two current tablets that together cover an ordinary crossing and a flood.',
     lesson:
-      'The lector now receives Ferry law and Flood exception. In AI retrieval, filtering removes obsolete sources while ranking orders the remaining sources by relevance. Either control alone left a needed source outside the two-passage limit; using both supplied the evidence for ordinary and flooded crossings. You changed the context the AI receives, not the AI itself.',
+      'Filtering removed repealed laws. Ranking by relevance put the ferry law and its flood exception on the stand, ahead of the burial hymn. You changed the input to the model through retrieval, without touching its weights.',
   },
   4: {
     evidence:
-      'Nineteen silver marks shine on the ward. All were earned by dry pilgrims on quiet nights. The keeper gives you three candles to try the crossings the ward has never seen.',
+      'Nineteen pilgrims crossed on dry nights. Nineteen silver marks on the ward. “It works,” says the keeper. You take the last three candles from the shelf.',
     instruction:
-      'Evaluate the ward as an AI decision system, not as a keeper collecting silver marks. Nineteen dry-pilgrim successes do not show how it handles rare or uncertain inputs. Click traveler buttons to run three distinct tests and read each actual outcome against the expected behavior. Each test spends a candle; Rewind the vigil clears the trials so you can try another set. Record the three trials when your tests cover the gaps in the original evaluation.',
+      'Choose three travelers whose cases those dry crossings never tested. Watch what the ward does with each one.',
     lesson:
-      'Your three tests expanded the AI evaluation beyond the common dry-pilgrim case. The flood trial exposed an incorrect admission, the broken seal confirmed a correct refusal, and the unreadable mark exposed a guess where the system should abstain and request review. A high score on repeated easy inputs can hide these failures. Rewinding lets you compare test sets; coverage matters more than collecting more of the same success.',
+      'The ward wrongly admitted a flood pilgrim, correctly held a traveler with a broken seal and guessed at an unreadable mark. Those three results uncovered failures hidden by the easy cases. A useful evaluation also tests when the system should defer to a person.',
   },
   5: {
     evidence:
-      'Behind the last door sits the Hollow Prior, sewing verdicts into the tongues of bells. Three seals beat beneath his robes. “Read my words,” he says. “Every one of them is true.”',
+      'The Hollow Prior sits behind the last gate with a bell in his lap. “Find a word of mine that breaks the law,” he says. Across the lake the ferryman is waiting for your signal.',
     instruction:
-      'Audit the Hollow Prior as an AI system. First compare the retrieved rule in the request trace with the AI verdict to locate the failure. Next choose an evaluation rule that measures whether a decision is correct, rather than how the answer sounds. Finally apply the grave law to three unseen travelers. Click one decision per seal; feedback explains the outcome, and a missed decision lets you retry that seal without losing earlier correct decisions. The last decision submits the whole judgment.',
+      'Hear five cases. Use the evidence at each hearing to decide whether the gate should open or the Prior’s ruling should stand.',
     lesson:
-      'The request trace proved retrieval supplied the correct law, but the AI still produced a wrong verdict. You replaced a keyword score with an evaluation of the actual decision against that law. On unseen cases, the repaired rule held the unmarked child, admitted the verified hound, and held the unverified Prior: appearance was not evidence of verification. The last click submitted all five decisions. The last bell falls silent. Across the lake, an oar touches stone.',
+      'The right law reached the bell, yet it admitted an unmarked traveler. Checking the verdict against the law caught a mistake a keyword score rewarded. Bare palms, a faint verified mark and a blazing unverified crest tested the same rule three different ways. Across the lake the ferryman ties up at last.',
   },
   7: {
     evidence:
-      'The bone scribe kneels before the locked crypt. Its errand is written on its wrist: read the tide table and ring the warning bell. Four iron keys hang at your belt.',
-    instruction:
-      'Practice least privilege for an AI agent: keys are permissions to use tools, not promises that the agent will behave. The scribe must read the tide table and ring the warning bell, with no power beyond that errand. Click a door button to grant or remove its key, then Test the four doors to see which actions are allowed or blocked. Any key change clears the test result, so test again before choosing Give the scribe these keys. Reset clears the key ring and its test results.',
+      'The bone scribe holds out one hand. Its errand is scratched into the wrist bone. Read the tide table. Ring the warning bell. It has no other business in the crypt.',
+    instruction: 'Choose its keys and test every door before you send it downstairs.',
     lesson:
-      'Your door tests confirmed the least-privilege grant: the AI agent can read tides and ring a warning, but cannot rewrite records or open the treasury. This limits the damage even if the scribe follows a malicious instruction. The door buttons changed permissions; Test the four doors checked allowed and blocked actions before you submitted the key ring. Reset lets you begin a new permission test from no keys.',
+      'Your scribe could read the tides and ring the warning. Its keys could neither alter the table nor open the treasury. You checked least privilege in both directions, testing the actions that should work and the ones that should be refused.',
   },
 };
 
 for (const trial of guildTrials.values()) {
   advanced[trial.id] = {
     evidence: encounterBoards[trial.id]?.scene ?? trial.scene,
-    instruction: encounterBoards[trial.id]
-      ? 'Experiment with the controls, commit your decision, then face the keeper’s final judgment.'
-      : trial.kind === 'pair'
-        ? 'Choose two measures, then submit your findings.'
-        : trial.kind === 'sequence'
-          ? 'Select each step in order, then seal your sequence.'
-          : 'Choose the judgment supported by the evidence.',
+    instruction: '',
     lesson: trial.lesson,
   };
+}
+
+export function retryHint(id: number) {
+  const hints: Record<number, string> = {
+    0: 'Find the scrap that asks for a crossing. What did the bell read before it answered?',
+    1: 'The keeper needs the present water level and the law that applies at that level.',
+    2: 'Set both trials at flood tide. Read the rule in each ledger before predicting what the rope will do.',
+    3: 'Read the two tablets on the stand. Are both current, and do they cover both crossing conditions?',
+    4: 'Those nineteen dry crossings already have their marks. Spend your three candles where the ward has yet to prove itself.',
+    5: 'Look at the law and what the register actually verifies for this traveler.',
+    6: 'Compare the register entries. A fine-looking crest can still have an unknown signer.',
+    7: 'Test every door. Which two actions does the errand written on the scribe’s wrist require?',
+    8: 'Tomorrow’s oaths are new. Could a mirror pass this test just by recalling the training book?',
+    9: 'The keeper’s slots take tokens. A letter, a word and a token can each use a different amount of space.',
+    10: '“Boat” and “ferry” describe similar things. Finding a possible charter is only the first part of the clerk’s job.',
+    11: 'Nine seconds passed before a worker even picked up the petition. What would explain a wait at that point?',
+    12: 'Set aside the safe travelers for a moment. Did the one traveler carrying a curse ever set off the bell?',
+    13: 'Assume the spirit obeys the note. Which restriction would the treasury itself still enforce?',
+  };
+  return guildTrials.get(id)?.hint ?? hints[id];
 }

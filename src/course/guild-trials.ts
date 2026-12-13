@@ -7,1077 +7,1330 @@ interface Trial {
   options: string[];
   answer: number[];
   lesson: string;
+  hint: string;
 }
 const records: Trial[] = [
   {
     id: 14,
+    hint: 'Try reading a chronicle one piece at a time. Which hidden piece could the clerk uncover immediately to score the guess?',
     requires: [8],
     kind: 'choice',
-    scene: 'No scribe labeled the chronicles. How can the forge still learn a language pattern?',
-    options: ['Treat every page title as its truth rating', 'Hide the next rune and predict it'],
+    scene:
+      'The forge has a shelf of chronicles and nobody to mark up the pages. What could the smith cover with her thumb, then ask the mirror to guess from the words so far?',
+    options: ['The title at the top of every page', 'The next token in the line'],
     answer: [1],
     lesson:
-      'The next observed token supplies a training target. This teaches patterns in text without requiring a human label for every sentence.',
+      'The next token was already on the page. That gives the mirror both a prediction to make and an answer to learn from. This is self-supervised training. A mirror can learn to finish a false story just as readily as a true one.',
   },
   {
     id: 15,
+    hint: 'Read the voyage seal on the new copy. Has the event itself changed?',
     requires: [8],
     kind: 'choice',
-    scene: 'A second copy of the dawn report turns up under a different title. Where should it go?',
-    options: ['Into training as a new example', 'With the dawn report in the test pile'],
+    scene:
+      'A clerk finds the dawn report again, this time filed as “Morning Watch.” Where does this copy belong?',
+    options: ['In training, under its new title', 'In the test pile beside the first dawn report'],
     answer: [1],
     lesson:
-      'Duplicate content makes recognition look like generalization. Split by the underlying source.',
+      'Voyage VII stayed in training and VIII stayed in the test pile. Grouping by voyage prevents data leakage. Otherwise the mirror could pass by remembering another account of the very crossing on its exam.',
   },
   {
     id: 16,
+    hint: 'The gradient belongs to a particular loss, and the weight update needs that gradient. Which quantity can you find first?',
     requires: [14],
     kind: 'sequence',
-    scene: 'Order one step of fitting the rune weights.',
-    options: ['Update weights against the gradient', 'Compute its gradient', 'Measure loss'],
+    scene:
+      'The smith has one bad prediction and one turn of the grinding wheel. How does she use the error to improve the next prediction? Put her steps in order.',
+    options: [
+      'Nudge the weights against the gradient',
+      'Find the gradient of the loss',
+      'Measure the loss on this prediction',
+    ],
     answer: [2, 1, 0],
-    lesson: 'The loss measures error. The gradient tells how it changes locally with the weights.',
+    lesson:
+      'First you measured the miss. The gradient tells you how the loss responds to a small change in each weight. A short step against it is one update of gradient descent.',
   },
   {
     id: 17,
+    hint: 'For a fair test of step size, which parts of the earlier run need to stay the same?',
     requires: [15],
     kind: 'choice',
     scene:
-      'Loss jumps across the valley after each update. What is the first controlled experiment?',
+      'Each blow sends the needle past the mark and back again. The smith suspects she is taking too large a step. Which run would test her hunch?',
     options: [
-      'Reduce step size and rerun from the same checkpoint',
-      'Change the tokenizer and dataset together',
+      'Return to the same checkpoint and halve the learning rate',
+      'Keep the learning rate and replace the training ledger',
     ],
     answer: [0],
     lesson:
-      'The learning rate scales each update. Overshooting a minimum can make training unstable.',
+      'The learning rate sets the size of an update. Running from the same checkpoint with a smaller step lets you see whether overshooting caused the swings.',
   },
   {
     id: 18,
+    hint: 'Count the winter examples on the training bench and in the sealed exam. What can either pile currently tell you about ice?',
     requires: [16],
     kind: 'pair',
     scene:
-      'Only summer caravans appear in the training ledger. Which two actions address winter use?',
+      'There is a sketch of a flowering tree beside every crossing in the ledger. The ferry runs all winter. Which two jobs would you give the surveyors before the ice comes?',
     options: [
-      'Duplicate summer entries',
-      'Collect winter crossings',
-      'Evaluate a separate winter slice',
+      'Copy the summer pages a second time',
+      'Gather winter crossings for training',
+      'Keep some winter crossings aside for testing',
     ],
     answer: [1, 2],
     lesson:
-      'Sampling bias is a mismatch between collected examples and the population the model serves.',
+      'The drawings gave away a sampling bias. More summer pages add little evidence about ice. Separate winter training and test cases let the guild learn those conditions and check its work on fresh examples.',
   },
   {
     id: 19,
+    hint: 'Before counting votes, ask each clerk what it would take for a broken seal to count as a curse.',
     requires: [17],
     kind: 'choice',
     scene:
-      'Two careful scribes disagree about what counts as a curse. What comes before collecting more labels?',
+      'One clerk marks a broken seal as cursed. Across the table, another marks it safe. Tomorrow they have a hundred more seals to label. What should they do tonight?',
     options: [
-      'Write decision criteria and adjudicate examples',
-      'Keep only the faster scribe’s labels',
+      'Agree on a rule and try it together on disputed seals',
+      'Count each split vote as half a curse and carry on',
     ],
     answer: [0],
     lesson:
-      'A shared labeling rubric makes the target measurable and exposes genuinely ambiguous cases.',
+      'The clerks disagreed about the meaning of the label. A shared rubric makes their judgments comparable. Cases they still disagree on belong in the record too.',
   },
   {
     id: 20,
+    hint: 'One ledger helped fit the weights. Which ledger gives the smith evidence about a checkpoint on other cases?',
     requires: [18],
     kind: 'choice',
     scene:
-      'Training loss falls for ten nights. Validation loss bottoms on night four. Which checkpoint deserves testing?',
-    options: ['Night ten by default', 'Night four'],
+      'The smith keeps a mirror from each of ten nights. Training loss fell every night. On the separate validation ledger, night four had the lowest loss. Which mirror goes to the final test?',
+    options: ['The tenth mirror', 'The fourth mirror'],
     answer: [1],
     lesson:
-      'Validation guides model selection. A separate test set estimates performance after that choice.',
+      'You used validation loss to choose a checkpoint. Continuing to fit the training pages after night four hurt performance on the validation pages. An untouched test ledger can now judge the chosen mirror.',
   },
   {
     id: 21,
+    hint: 'Think about how a mirror that memorized its lessons would do on a page from those lessons.',
     requires: [19],
     kind: 'choice',
     scene:
-      'Training and validation scores both remain poor. Which explanation fits these observations?',
+      'The apprentice blames a difficult exam. Then the smith asks for a page the mirror studied yesterday. It fails that too. Which diagnosis fits both scores?',
     options: [
-      'The current model or training recipe may be too limited',
-      'The model has certainly memorized the training set',
+      'The mirror may still be underfitting',
+      'The mirror has learned the training pages by heart',
     ],
     answer: [0],
     lesson:
-      'Check optimization and capacity before diagnosing overfitting from a small train–validation gap.',
+      'Underfitting shows up on familiar examples as well as fresh ones. Check the training setup and whether the model has enough capacity before blaming the test set.',
   },
   {
     id: 22,
+    hint: 'An example can stay on the desk for one job. What would let the mirror carry the habit into a new room?',
     requires: [20],
     kind: 'choice',
     scene:
-      'A keeper needs a consistent response format across many examples. Which intervention can change learned behavior?',
+      'Six copyists use six different layouts for the same oath. The clerk wants one format to stick across future shifts. Which job would change the mirror’s weights?',
     options: [
-      'Append examples only to yesterday’s conversation',
-      'Fine-tune on representative input–output pairs',
+      'Pin an example beside this morning’s petition',
+      'Fine-tune the mirror on petitions paired with correctly formatted oaths',
     ],
     answer: [1],
     lesson:
-      'Fine-tuning updates parameters. It can teach a format, but requires fresh evaluation on unseen inputs.',
+      'Examples in a prompt guide that request. Fine-tuning uses example answers to update weights, so the formatting habit can carry over to later requests. Check it on oaths the mirror never studied.',
   },
   {
     id: 23,
+    hint: 'The base mirror must stay shared. Look for something that can be fitted and removed for each guild.',
     requires: [21],
     kind: 'choice',
     scene:
-      'The guild must share one base model across six specialties. What can each guild hall train separately?',
-    options: ['A small adapter attached to the frozen model', 'A new copy of every base parameter'],
+      'There is room in the forge for one great mirror. Each of six guilds wants it to learn a different trade. What could the smith store separately for each guild while keeping the base weights fixed?',
+    options: [
+      'A small set of trained adapter weights',
+      'A full replacement for every weight in the mirror',
+    ],
     answer: [0],
     lesson:
-      'Adapters store task-specific parameter changes and can reduce the cost of maintaining variants.',
+      'An adapter gives a guild its own trainable parameters while all six guilds share the same frozen base model. Switching adapters changes the specialty without loading six separately trained base models.',
   },
   {
     id: 24,
+    hint: 'The pupil is due to take the teacher’s shifts. What will matter on the first new petition and on the first bill?',
     requires: [22],
     kind: 'pair',
-    scene: 'A smaller oracle imitates a stronger one. Which two checks matter before deployment?',
+    scene:
+      'A pocket mirror learns by copying the old oracle’s answers. The quartermaster wants to retire the oracle tomorrow. Which two checks would you ask for first?',
     options: [
-      'Assume the pupil inherited every skill',
-      'Measure task accuracy on unseen cases',
-      'Measure actual serving cost',
+      'Count how many answers the pupil copied during training',
+      'Test the pupil on fresh errands',
+      'Measure the cost of serving those errands',
     ],
     answer: [1, 2],
     lesson:
-      'Distillation transfers behavior imperfectly. The student needs its own quality and efficiency measurements.',
+      'Distillation transfers behavior from a teacher to a smaller student. The pupil still needs its own quality test and a cost measurement under the load it will actually carry.',
   },
   {
     id: 25,
+    hint: 'A test of court dialect can see the new skill. Which test would notice the old one slipping away?',
     requires: [23],
     kind: 'choice',
     scene:
-      'After learning court dialect, an oracle fails familiar village riddles. Which evaluation reveals the tradeoff?',
-    options: ['Run both old and new task suites', 'Test only the latest dialect'],
+      'The court loves its new mirror. Back home, it can barely finish a village riddle. Which examination will tell the smith what the court dialect cost?',
+    options: [
+      'Give it both court business and the old village riddles',
+      'Set a harder examination in court dialect alone',
+    ],
     answer: [0],
     lesson:
-      'Task-specific updates can degrade older capabilities. Track regression alongside improvement.',
+      'Fine-tuning on the court’s dialect can erode earlier skills. Comparing old and new tasks before and after training makes this forgetting visible.',
   },
   {
     id: 26,
+    hint: 'The smith changed the loss calculation inside the forge. What did that change outside at the ferry?',
     requires: [24],
     kind: 'choice',
-    scene: 'Missing a rare curse is costly. What can a higher weight on cursed examples change?',
+    scene:
+      'One missed curse can close the ferry for a week. The smith gives each cursed example five times its old weight. What does that change?',
     options: [
-      'How common curses are in the real world',
-      'How strongly their errors affect training loss',
+      'How often a curse turns up at the real ferry',
+      'How much an error on a curse counts during training',
     ],
     answer: [1],
     lesson:
-      'Class weights adjust the objective. Validate recall, precision and calibration after changing them.',
+      'Class weighting makes mistakes on the rare class count more in the loss. Actual curses remain just as rare at the ferry. Use representative crossings to measure the resulting catches and false alarms.',
   },
   {
     id: 27,
+    hint: 'How would another smith know what to repeat? When would both runs be ready to compare?',
     requires: [25],
     kind: 'sequence',
-    scene: 'Order the keeper’s controlled comparison.',
+    scene:
+      'Two smiths both claim that a smaller step fixed the mirror. Neither kept notes. Put their next comparison in an order another smith can repeat.',
     options: [
-      'Compare on the same held-out cases',
-      'Record the baseline recipe',
-      'Change one training setting',
+      'Score both runs on the same held-out cases',
+      'Write down the original training recipe',
+      'Run it again with only the step size changed',
     ],
     answer: [1, 2, 0],
     lesson:
-      'Versioned data, settings and evaluation conditions help attribute a difference to the change.',
+      'You made a controlled comparison. Recording the baseline, changing one setting and using the same evaluation cases makes a difference in scores easier to attribute to that setting.',
   },
   {
     id: 28,
+    hint: 'If a score influenced fifty earlier choices, can it still judge those choices independently?',
     requires: [26, 27],
     kind: 'choice',
     scene:
-      'The Smith selected a winner after looking at the same test ledger fifty times. Which evidence should decide release?',
-    options: ['The best of those fifty scores', 'An untouched final ledger'],
+      'After choosing a mirror, the Smith admits he consulted his “final” test ledger fifty times while tuning. What could still give an independent release score?',
+    options: [
+      'His highest score from the fifty attempts',
+      'A sealed ledger he has never used to make a choice',
+    ],
     answer: [1],
-    lesson: 'Repeated selection adapts to a test set. Preserve a final independent assessment.',
+    lesson:
+      'Night four won on validation loss. The Smith’s well-thumbed test ledger had become another tuning tool. A fresh, sealed sample gives the selected mirror an independent test.',
   },
   {
     id: 29,
+    hint: 'Lay out RA, V and EN again, then look at the letter still on the table.',
     requires: [9],
     kind: 'choice',
     scene:
-      'The scribe adds E to the end of RAVEN. The wheel also knows the one-letter token E. How many pieces are needed with this vocabulary?',
-    options: ['Three', 'Four'],
+      'Now carve one more E at the end of RAVEN. The wheel has the pieces you saw and a single E. How many tokens spell the new inscription?',
+    options: ['Three tokens', 'Four tokens'],
     answer: [1],
     lesson:
-      'Subword tokenization represents unfamiliar strings through shorter units. Exact boundaries depend on the tokenizer.',
+      'RA, V and EN filled three slots. The extra E needs a fourth. Tokens are pieces from a tokenizer’s vocabulary, so a word’s spelling alone tells you little about its token cost.',
   },
   {
     id: 30,
+    hint: 'Count the words in both sentences. What changed even though the count stayed the same?',
     requires: [9],
     kind: 'choice',
     scene:
-      'The same runes in reverse order mean something else. Which signal helps a transformer distinguish them?',
-    options: ['Only the number of unique runes', 'Position information associated with tokens'],
+      '“Wolf follows child.” The keeper turns the strip around to read “Child follows wolf.” The words are the same. What lets a transformer tell these accounts apart?',
+    options: [
+      'The number of different tokens on the strip',
+      'An indication of each token’s position',
+    ],
     answer: [1],
-    lesson: 'Position signals let attention incorporate order and distance.',
+    lesson:
+      'Position information gives token order a place in the model’s calculations. Who follows whom depends on where the words sit, even when both sentences use exactly the same vocabulary.',
   },
   {
     id: 31,
+    hint: 'If the decoder can see rune four, does predicting rune four still teach it to use the prefix?',
     requires: [29],
     kind: 'choice',
-    scene: 'While learning to predict rune four, which text may the decoder inspect?',
-    options: ['Runes one through three', 'The answer at rune four and later runes'],
+    scene:
+      'The copyist slides a cover along a strip of runes. The fourth rune is the one the decoder must predict. Which runes should be visible when it makes that prediction?',
+    options: ['Only the first three', 'The first four, including the target'],
     answer: [0],
-    lesson: 'A causal mask prevents a prediction from reading future positions.',
+    lesson:
+      'A causal mask prevents a prediction from reading later positions. During training the fourth rune supplies the answer for scoring after the model has predicted it from the first three.',
   },
   {
     id: 32,
+    hint: 'Earlier mentions are clues. Think about the difference between using a clue and proving what an author meant.',
     requires: [30],
     kind: 'choice',
     scene:
-      'The phrase “she sealed it” appears after a long account of the queen and the crypt. What can attention do?',
+      '“She sealed it,” reads the last line. The queen and the crypt were named a dozen lines ago. What can an attention head do as the model reads that last line?',
     options: [
-      'Prove which character the author meant',
-      'Combine representations from relevant earlier positions',
+      'Certify exactly what the author intended',
+      'Draw on earlier words when building a representation of this line',
     ],
     answer: [1],
     lesson:
-      'Attention mixes information across positions. A high weight alone does not establish a faithful explanation.',
+      'Attention lets the representation of one token use information from others. Earlier mentions can help resolve a reference, although the resulting interpretation can still be wrong.',
   },
   {
     id: 33,
+    hint: 'Each value needs a weight. Where would that weight come from before the query has met the keys?',
     requires: [31],
     kind: 'sequence',
-    scene: 'Order the operations for one attention query.',
+    scene:
+      'The keeper needs the warning hidden among a dozen scraps. Each scrap has a key and a value. Put the work of one attention query in order.',
     options: [
-      'Combine values with those weights',
-      'Compare the query with keys',
-      'Normalize the scores into weights',
+      'Mix the values using their weights',
+      'Score how well the query matches each key',
+      'Turn the scores into weights that sum to one',
     ],
     answer: [1, 2, 0],
-    lesson: 'Keys participate in matching. Values carry the content that is mixed.',
+    lesson:
+      'A query is compared with keys. Softmax turns those scores into weights, and the head uses the weights to combine values. Several scraps can contribute to one result.',
   },
   {
     id: 34,
+    hint: 'Picture the very first token. Which settings alter its draw, and which sets a limit on when the reply must end?',
     requires: [32],
     kind: 'pair',
     scene:
-      'Two identical petitions produce different endings. Which two settings can affect the distribution used to sample?',
-    options: ['Temperature', 'Top-p cutoff', 'Page color'],
+      'Twice the keeper begins with the same petition. Twice the oracle chooses a different next word. Which two settings directly shape the probabilities it samples from at that step?',
+    options: ['Temperature', 'Top-p sampling cutoff', 'Maximum length of the finished reply'],
     answer: [0, 1],
     lesson:
-      'Sampling chooses from model scores. Temperature alters relative sharpness and top-p restricts the candidate set.',
+      'Temperature adjusts the relative spread of token probabilities. Top-p keeps a set of likely tokens whose probabilities reach the chosen cutoff. A length limit decides when to stop.',
   },
   {
     id: 35,
+    hint: 'The oracle now agrees with itself. Has anyone checked the date in the wreck register?',
     requires: [33],
     kind: 'choice',
     scene:
-      'A keeper lowers temperature until the oracle repeats one confident falsehood. What improved?',
-    options: ['Consistency of the sampled output', 'Truth of the underlying claim'],
+      'Every time the keeper asks when the ferry sank, the cooled oracle gives the same wrong year. What did lowering the sampling temperature achieve here?',
+    options: ['A more repeatable answer', 'Better evidence for the year it named'],
     answer: [0],
-    lesson: 'Sharper sampling favors high-scoring continuations. It does not verify facts.',
+    lesson:
+      'Lower temperature concentrates sampling on high-scoring tokens. The oracle can repeat a wrong date very consistently. Checking the wreck register would test the date itself.',
   },
   {
     id: 36,
+    hint: 'Input and reply share one allowance. The clerk has already used part of it.',
     requires: [34],
     kind: 'choice',
     scene:
-      'The vault allows 4096 tokens total. Instructions and evidence consume 3600. How much room remains for a reply?',
-    options: ['4096 tokens', '496 tokens'],
+      'The keeper has already spent 3,600 tokens on the instructions and witness statements. The vault allows 4,096 tokens for input and reply together. How many can the reply still use?',
+    options: ['4,096', '496'],
     answer: [1],
-    lesson: 'Count the entire encoded input and reserve output space within the model’s limit.',
+    lesson:
+      'You budgeted for the whole exchange. Subtracting the 3,600 input tokens leaves at most 496 output tokens under this shared limit.',
   },
   {
     id: 37,
+    hint: 'To test position, decide what can move and what must stay exactly as it was.',
     requires: [35],
     kind: 'choice',
     scene:
-      'A long decree is accepted, but its middle exception is missed. Which test isolates position sensitivity?',
+      'A tax exemption is tucked halfway through a long decree. The oracle keeps charging the widow anyway. Which experiment would tell you whether the exemption’s position matters?',
     options: [
-      'Move the same exception among beginning, middle and end',
-      'Add unrelated decrees and change the question',
+      'Move that same clause to the start, middle and end and repeat the question',
+      'Shorten the decree and ask about a different widow',
     ],
     answer: [0],
     lesson:
-      'Fitting into a context window does not guarantee that each detail will be used reliably.',
+      'Moving one unchanged clause lets you compare positions while keeping the facts and question fixed. Fitting a document inside the window does not guarantee every line will be used equally well.',
   },
   {
     id: 38,
+    hint: 'Suppose the widow asks to cross. How would the clerk discover an omitted clause, and where would she find the original?',
     requires: [36],
     kind: 'pair',
-    scene: 'A summary drops an exception that changes who may cross. Which two safeguards help?',
+    scene:
+      'The short copy of the ferry law fits in a pocket. Unfortunately, it leaves out the widow’s exemption. Which two checks belong in the copyist’s routine?',
     options: [
-      'Test questions about exceptions',
-      'Keep the shortest summary by default',
-      'Retain references to source passages',
+      'Try questions whose answers depend on exceptions',
+      'Award the contract to the shortest copy',
+      'Keep references back to the full clauses',
     ],
     answer: [0, 2],
     lesson:
-      'Compression trades detail for space. Evaluate preservation of decision-critical facts.',
+      'Compression can remove the one detail that changes a ruling. Exception-sensitive questions reveal that loss. References let a reader recover the decisive wording from the source.',
   },
   {
     id: 39,
+    hint: 'A blank slot and a word farther along the petition are hidden for different reasons. Which problem did the blank filler create?',
     requires: [37],
     kind: 'choice',
-    scene: 'Short and long petitions share a batch. Why mask padding positions?',
+    scene:
+      'To stack the slips evenly, the keeper fills the ends of short petitions with blank tokens. Why mark those blanks with a padding mask?',
     options: [
-      'Prevent filler positions from acting as evidence',
-      'Remove every repeated real word',
+      'So the model can ignore the filler positions',
+      'So earlier words cannot see later real words',
     ],
     answer: [0],
     lesson:
-      'Padding makes tensor shapes compatible. Masking prevents artificial filler from contributing where it should be ignored.',
+      'Padding makes unequal lengths fit in one batch. The padding mask keeps those extra positions out of attention. A causal mask handles the separate question of which real tokens may look ahead.',
   },
   {
     id: 40,
+    hint: 'Before a token can join the prefix, the oracle needs to select it. What informs that selection?',
     requires: [38],
     kind: 'sequence',
-    scene: 'Arrange one generation cycle.',
-    options: ['Append it to the prefix', 'Choose a token', 'Score the next token'],
+    scene:
+      'The oracle has finished the words “At the river.” Its next word will become part of the text it reads. Put one turn of generation in order.',
+    options: [
+      'Add the chosen token to the text',
+      'Choose a token from the scores',
+      'Score the possible next tokens',
+    ],
     answer: [2, 1, 0],
     lesson:
-      'Each new prefix influences the following distribution, so early choices can change a whole answer.',
+      'Autoregressive generation feeds each chosen token back into the context for the next step. An early choice can change every word that follows it.',
   },
   {
     id: 41,
+    hint: 'Think about the previous positions in this very reply. Which calculations would the next step otherwise repeat?',
     requires: [39],
     kind: 'choice',
-    scene: 'An oracle generates a long reply. What does its key–value cache save?',
-    options: ['Prior attention keys and values for reuse', 'A permanent library of verified facts'],
+    scene:
+      'The keeper watches the oracle add a word to a very long oath. It needn’t redo all its earlier attention work. What has the key–value cache kept for this request?',
+    options: [
+      'Attention keys and values from earlier token positions',
+      'An index of every oath the guild has ever verified',
+    ],
     answer: [0],
     lesson:
-      'Caching reduces repeated computation during decoding but consumes memory as the sequence grows.',
+      'The KV cache holds earlier keys and values so the next decoding step can reuse them. It consumes working memory as the sequence grows and carries no guarantee that the oath is true.',
   },
   {
     id: 42,
+    hint: 'If the caption changes at the same time as the image, can you tell which change caused the new answer?',
     requires: [40],
     kind: 'choice',
     scene:
-      'A diagram says “east” while its caption says “west.” Which test probes whether the oracle used the image?',
+      'The map’s arrow points east. Beneath it, the caption says “west.” The oracle says west. Which second reading would help tell whether the picture influenced the answer?',
     options: [
-      'Change both diagram and caption together',
-      'Change the diagram while holding the caption fixed',
+      'Reverse the arrow and rewrite the caption too',
+      'Reverse the arrow and leave the caption alone',
     ],
     answer: [1],
-    lesson: 'A controlled input change can reveal dependence on one modality.',
+    lesson:
+      'Changing only the picture isolates its contribution. Compare the answers across several such pairs to see how reliably the model pays attention to visual evidence.',
   },
   {
     id: 43,
+    hint: 'Ask which line gives the judge the authority to sign. Is that line in the text the judge can read?',
     requires: [41, 42],
     kind: 'choice',
     scene:
-      'A witness asks for a binding ruling. The decisive clause was truncated. Which response is justified?',
-    options: ['Retrieve the clause before ruling', 'Choose the most fluent verdict'],
+      'On the next petition, the decisive clause falls beyond the context limit. What should the judge do before signing?',
+    options: [
+      'Fetch the missing clause and read it',
+      'Sign the better-worded of the two proposed rulings',
+    ],
     answer: [0],
     lesson:
-      'Missing evidence cannot be recovered by lowering temperature. Rebuild context and verify the source.',
+      'The first scroll fit the four-token report and six-token law exactly. When a later clause was cut off, the judge needed to recover it. Fluency cannot supply a missing condition of the law.',
   },
   {
     id: 44,
+    hint: 'The witness knows the water level. Who supplies the rule for that level?',
     requires: [10],
     kind: 'choice',
     scene:
-      'The exception moves to a third tablet. Your retriever still returns only the rule and the witness. Can the reader justify a flood ruling?',
+      'The exception is now on a third tablet. The reader receives only “Pass at dawn” and a witness’s flood report. Can it establish what the law requires during a flood?',
     options: [
-      'Yes, the witness proves the exception',
-      'No, retrieve the missing exception before ruling',
+      'Yes, the witness supplies the missing legal rule',
+      'No, it needs the part of the law that covers floods',
     ],
     answer: [1],
-    lesson: 'Chunk boundaries determine what a single retrieved passage can explain.',
+    lesson:
+      'The flood report establishes the water level. Only the law establishes what to do about it. A chunk boundary that splits a rule from its exception can leave a reader with an incomplete basis for a decision.',
   },
   {
     id: 45,
+    hint: 'Two maps can have the same number of axes and still put their landmarks in entirely different places.',
     requires: [10],
     kind: 'choice',
     scene:
-      'The index was built with an older embedding model. Which migration preserves meaningful comparisons?',
+      'The librarian buys a new compass for finding passages by meaning. The old index was drawn with a different compass. How should she prepare the shelves for the new embedding model?',
     options: [
-      'Re-embed documents and queries into the same space',
-      'Compare vectors directly whenever their lengths match',
+      'Encode the passages and the search questions with compatible encoders for the new space',
+      'Keep the old vectors as long as they have the right number of coordinates',
     ],
     answer: [0],
-    lesson: 'Equal vector length does not imply compatible coordinates.',
+    lesson:
+      'Embedding coordinates get their meaning from the model that produced them. Equal vector lengths alone do not make scores comparable. Rebuilding the index brings documents and queries into a common space.',
   },
   {
     id: 46,
+    hint: 'Read the last three digits on each shelf label. Which search would preserve that difference?',
     requires: [44],
     kind: 'choice',
     scene:
-      'A pilgrim asks for relic ZX-417. Which search signal directly matches that rare identifier?',
-    options: ['Similarity of surrounding prose alone', 'Exact lexical match'],
+      'The inventory names the missing relic ZX-417. The neighboring shelf holds a nearly identical ZX-471. Which search signal should carry the most weight for that part of the request?',
+    options: [
+      'A match on the descriptions of the two relics',
+      'An exact match on the inventory code',
+    ],
     answer: [1],
-    lesson: 'Term-based retrieval is valuable for precise names, codes and quotations.',
+    lesson:
+      'Lexical search preserves the difference between two almost identical identifiers. Embeddings can help with descriptive language, while the catalog code calls for an exact match.',
   },
   {
     id: 47,
+    hint: 'One catalog may find a passage the other misses. How would you keep that candidate in contention?',
     requires: [45],
     kind: 'pair',
     scene:
-      'One net finds exact names and another finds paraphrases. Which two steps combine their strengths?',
+      'Ask for a “boat” and one catalog finds “ferry.” Ask for a registry number and the other catalog shines. What two jobs make a working hybrid search?',
     options: [
-      'Fuse or rerank their results',
-      'Drop every result unique to one net',
-      'Retrieve candidates with both methods',
+      'Merge or rerank the candidates from both catalogs',
+      'Keep only passages that both catalogs returned',
+      'Collect candidates from each catalog',
     ],
     answer: [0, 2],
     lesson:
-      'Hybrid retrieval can recover complementary evidence. Evaluate the merged ranking on real questions.',
+      'Hybrid retrieval brings together lexical and semantic candidates. Combining their rankings preserves useful finds that only one method caught, such as a rare code or an unexpected paraphrase.',
   },
   {
     id: 48,
+    hint: 'The careful reader can judge fifty tablets. How do those fifty get onto the desk in the first place?',
     requires: [46],
     kind: 'sequence',
-    scene: 'Order the library’s two-stage retrieval.',
+    scene:
+      'A fast clerk can pull fifty tablets before the bell. A careful reader has time to compare those fifty with the petition. How should they divide the work? Put the steps in order.',
     options: [
-      'Pass the strongest passages to the oracle',
-      'Fetch a broad candidate set',
-      'Score candidates against the full question',
+      'Give the oracle the strongest passages',
+      'Pull a broad set of candidate tablets',
+      'Read the candidates against the full question and rerank them',
     ],
     answer: [1, 2, 0],
     lesson:
-      'A reranker spends more work on a smaller set. It cannot recover passages omitted by the first stage.',
+      'First-stage retrieval gathers plausible sources cheaply. A reranker spends more effort judging those candidates against the question. It can reorder a good passage only if the first stage found it.',
   },
   {
     id: 49,
+    hint: 'Start with all the tablets known to answer the question. How many of that group did the first five recover?',
     requires: [47],
     kind: 'choice',
     scene:
-      'Three tablets are relevant. Two appear in the first five results. What is recall at five?',
-    options: ['Two thirds', 'Two fifths'],
+      'The librarian knows three tablets answer the toll question. Two of them sit among the first five results. What is recall at five for this search?',
+    options: ['Two out of three', 'Two out of five'],
     answer: [0],
     lesson:
-      'Recall divides relevant results retrieved by all relevant results. Precision would divide by five.',
+      'Recall at five counts how many of the known relevant tablets appeared in the first five. You found two of the three. Two out of five would instead be precision at five.',
   },
   {
     id: 50,
+    hint: 'Write one over the position of the first useful result. Later shelves do not change this score.',
     requires: [48],
     kind: 'choice',
-    scene: 'The first relevant decree appears fourth. What reciprocal rank does this query earn?',
+    scene:
+      'The first three shelves send the pilgrim away empty-handed. The fourth holds the first useful decree. What reciprocal rank does this search earn?',
     options: ['Four fifths', 'One quarter'],
     answer: [1],
-    lesson: 'Reciprocal rank gives more credit when the first useful result appears earlier.',
+    lesson:
+      'Reciprocal rank is one divided by the position of the first relevant result. The fourth position earns 1/4. Later useful results do not affect this particular measure.',
   },
   {
     id: 51,
+    hint: 'A good wording match can still point to a law that has expired. What makes a charter eligible?',
     requires: [49],
     kind: 'choice',
-    scene: 'Revoked decrees outrank current law. Which filter belongs before generation?',
+    scene:
+      'A repealed ferry charter keeps winning searches because its wording matches the petition perfectly. Which rule should the librarian apply before handing over a charter?',
     options: [
-      'Restrict candidates to valid jurisdiction and effective date',
-      'Prefer the longest document',
+      'Keep charters in force for this place on the date in question',
+      'Keep the most detailed charter with matching words',
     ],
     answer: [0],
     lesson:
-      'Metadata filters enforce scope. Similar wording alone cannot establish that a rule applies.',
+      'Metadata filtering narrows the search to eligible sources. Relevance ranking can then choose among the laws that actually govern this crossing.',
   },
   {
     id: 52,
+    hint: 'Check the village named by each source against the village the reader actually asked about.',
     requires: [50],
     kind: 'choice',
-    scene: 'Every retrieved source concerns a different village. What should the oracle do?',
-    options: ['Cite the closest village as binding', 'Ask for the right jurisdiction or defer'],
+    scene:
+      'The reader asks about North Mere. Every source in the stack comes from South Mere. What answer can the librarian stand behind?',
+    options: [
+      'Quote the South Mere toll as the local rate',
+      'Explain the gap and ask for the North Mere register',
+    ],
     answer: [1],
-    lesson: 'Retrieval always returning a nearest match does not mean relevant evidence exists.',
+    lesson:
+      'A nearby village’s rule may be a useful lead, but it does not establish this village’s toll. When retrieval misses the required evidence, ask for a better source or defer the answer.',
   },
   {
     id: 53,
+    hint: 'Can you point to the amount on the page, or just to a mention of the ferry?',
     requires: [51],
     kind: 'choice',
-    scene: 'A citation mentions the ferry but never sets its toll. What must a reviewer check?',
+    scene:
+      '“Three coppers,” says the oracle, with a footnote. The footnote leads to a page about ferry repairs. What should an auditor look for on the cited page?',
     options: [
-      'Whether the cited passage supports the specific toll claim',
-      'Whether the citation link resolves',
+      'A line that actually sets the toll at three coppers',
+      'A working link and the name of the ferry',
     ],
     answer: [0],
     lesson:
-      'A valid link establishes existence. Entailment checks whether the evidence actually supports the statement.',
+      'Opening the citation establishes that the page exists. Checking whether its words support the specific claim tests citation faithfulness. A page can mention the right ferry without naming any toll.',
   },
   {
     id: 54,
+    hint: 'Which detail has to come out of the first lookup before the clerk knows which succession charter to request?',
     requires: [52],
     kind: 'sequence',
     scene:
-      'To find the lawful heir, first identify the house and then read its succession charter. Order the search.',
+      'The heir’s petition names a house by its heraldic bird. Succession rules are filed under house names. How do you build a trail the judge can follow? Put the steps in order.',
     options: [
-      'Combine both sources with their references',
-      'Resolve the house named in the petition',
-      'Retrieve that house’s charter',
+      'Present both sources and show the link between them',
+      'Look up which house bears the bird',
+      'Fetch that house’s succession charter',
     ],
     answer: [1, 2, 0],
-    lesson: 'Multi-hop questions depend on intermediate facts. Preserve evidence for each step.',
+    lesson:
+      'The first lookup supplies the house name needed for the second. In multi-hop retrieval, keeping both references lets someone check the link as well as the final evidence.',
   },
   {
     id: 55,
+    hint: 'Follow a search for today’s law after the amendment. Which version should enter, and which could still mislead the reader?',
     requires: [53],
     kind: 'pair',
     scene:
-      'An amended law is published while the old vector remains searchable. Which two repairs matter?',
-    options: ['Index the new version', 'Retire the superseded entry', 'Increase answer length'],
+      'The toll fell yesterday. Searches still turn up the old charge alongside the new one. Which two jobs should the index keeper do for searches about today?',
+    options: [
+      'Index the amended charter',
+      'Remove the superseded version from current results',
+      'Give the oracle more room for a longer reply',
+    ],
     answer: [0, 1],
-    lesson: 'Index updates must handle deletion and replacement as well as insertion.',
+    lesson:
+      'A source change needs to reach the search index. Publishing the amendment and retiring or marking the old entry keeps a current-law query from silently retrieving an obsolete price.',
   },
   {
     id: 56,
+    hint: 'Count the distinct facts those five excerpts contribute. Would another copy make room for the exception?',
     requires: [54],
     kind: 'choice',
     scene:
-      'Five near-duplicate excerpts fill the reader’s window. What helps reveal the missing exception?',
+      'Five slots, five copies of the same paragraph. The annex with the flood exception is still on the shelf. How should the librarian spend the next five slots?',
     options: [
-      'Return five more copies of the top passage',
-      'Diversify passages while keeping relevance high',
+      'Take five more excerpts from the same paragraph',
+      'Choose relevant excerpts that cover different parts of the law',
     ],
     answer: [1],
-    lesson: 'Redundancy consumes context budget. Diversity can improve coverage of distinct facts.',
+    lesson:
+      'Near-duplicates can fill the context window while contributing the same fact five times. Diversifying relevant results leaves room for other evidence, such as an exception in an annex.',
   },
   {
     id: 57,
+    hint: 'Look at what the trace records immediately before the answer. Was the correct figure already on the desk?',
     requires: [55],
     kind: 'choice',
     scene:
-      'The correct decree is in the trace, yet the answer contradicts it. Which component should you investigate next?',
+      'The trace includes the current toll of two coppers. In its very next line the oracle demands five. Where would you investigate first?',
     options: [
-      'Generation and interpretation of the supplied text',
-      'Only the document ingestion queue',
+      'How the model read the passage and produced its answer',
+      'Whether the index ever received the two-copper decree',
     ],
     answer: [0],
-    lesson: 'Separating retrieval quality from grounded generation narrows the cause of failure.',
+    lesson:
+      'The recorded context shows that retrieval supplied the right amount for this call. Investigating how the model used that evidence is a better next step than rebuilding the index on a guess.',
   },
   {
     id: 58,
+    hint: 'Find the place named in the petition and the place named on the result. Can a more confident reading change either one?',
     requires: [56, 57],
     kind: 'choice',
     scene:
-      'Two villages share a ferry name. The top result is beautifully phrased but from the wrong jurisdiction. What should change first?',
+      'For another crossing, the search ranks the other village’s elegant charter first. What would you change at the library?',
     options: [
-      'Reward confidence in the final answer',
-      'Constrain retrieval to the intended village',
+      'Promote passages that sound certain',
+      'Limit the search to the village named in the petition',
     ],
     answer: [1],
-    lesson: 'Scope, relevance and entailment are separate checks in an evidence-grounded system.',
+    lesson:
+      'The East Marsh ruling depended on its current charter and annex. A chain of citations is useful only when its sources govern the case. Place and version belong in the retrieval rules.',
   },
   {
     id: 59,
+    hint: 'The new petition has no queue delay. Where are its remaining stretches of waiting?',
     requires: [11],
     kind: 'choice',
     scene:
-      'A third petition starts immediately but the words arrive slowly. Which timing should improve after a decoder upgrade?',
-    options: ['Time between output tokens', 'Time spent waiting for admission'],
+      'A third petition starts at once, then crawls. Which measurement should improve if the new decoder helps?',
+    options: ['The interval between output tokens', 'The wait for a worker to accept the petition'],
     answer: [0],
-    lesson: 'Separate the wait for the first output from the pace of subsequent decoding.',
+    lesson:
+      'The ferry lost time in the queue, while the healer lost time during decoding. Measuring those intervals separately tells the keeper whether to add serving capacity or speed up token generation.',
   },
   {
     id: 60,
+    hint: 'The question asks for seconds per token. Put the seconds on top of the fraction.',
     requires: [11],
     kind: 'choice',
-    scene: 'A chant starts immediately but pauses between words. What should the keeper measure?',
-    options: ['Only connection setup time', 'Time between generated tokens'],
+    scene:
+      'The first rune is already on the slate. Thirty more arrive over the next six seconds. On average, how long did each additional token take?',
+    options: ['Five seconds', 'One fifth of a second'],
     answer: [1],
-    lesson: 'Streaming responsiveness depends on both startup delay and decode cadence.',
+    lesson:
+      'Six seconds divided by thirty additional tokens gives 0.2 seconds per token. Turning that fraction around gives the rate of five tokens per second.',
   },
   {
     id: 61,
+    hint: 'Imagine being first in line while the keeper waits for the batch to fill. Then imagine counting all the completed petitions at closing time.',
     requires: [59],
     kind: 'pair',
-    scene: 'A night watch combines requests into batches. Which two metrics reveal the tradeoff?',
-    options: ['Throughput across all requests', 'Waiting time per request', 'Vocabulary size'],
+    scene:
+      'The night keeper waits until several petitions accumulate, then runs them together. Which two readings tell her whether waiting for a batch pays off?',
+    options: [
+      'How many petitions the spire finishes per minute',
+      'How long each pilgrim waits',
+      'How long it took to unpack the model on opening night',
+    ],
     answer: [0, 1],
-    lesson: 'Batching shares computation, but waiting to form a batch can increase latency.',
+    lesson:
+      'Batching may finish more requests per minute while making the first arrival wait for company. Measure both throughput and per-request waiting time under the same traffic.',
   },
   {
     id: 62,
+    hint: 'A slot has opened even though its neighbors are busy. Think about what continuous batching changes at the next scheduling step.',
     requires: [60],
     kind: 'choice',
     scene:
-      'One petition ends early while others keep generating. How can the spire use the freed slot?',
+      'One petition ends with a single word. Three others in its batch are still telling long stories. With continuous batching, when can the keeper seat the next pilgrim?',
     options: [
-      'Wait until every petition in the group ends',
-      'Admit a waiting petition at a scheduling boundary',
+      'After the last story in the original group ends',
+      'At a scheduling boundary once the short petition frees a slot',
     ],
     answer: [1],
-    lesson: 'Continuous batching can improve utilization when sequence lengths differ.',
+    lesson:
+      'Continuous batching lets finished sequences leave and waiting requests join while other sequences keep generating. A long reply need not hold every slot in its original batch.',
   },
   {
     id: 63,
+    hint: 'The file sits on a shelf. What would you have to run to learn whether the smaller weights also serve good answers quickly?',
     requires: [61],
     kind: 'choice',
-    scene: 'Weights move from sixteen bits to eight. What must be tested before deployment?',
+    scene:
+      'The quartermaster proposes eight-bit weights in place of sixteen-bit ones. The packed file weighs less. Which check would justify using it at the spire?',
     options: [
-      'Quality and actual speed on the target hardware',
-      'Whether all replies are now half as long',
+      'Run real petitions on the spire’s hardware and compare quality and speed',
+      'Weigh the file and infer how quickly pilgrims will be served',
     ],
     answer: [0],
     lesson:
-      'Lower precision can reduce memory, but speed and quality depend on the implementation and workload.',
+      'Quantization reduces weight precision and can cut memory use. Quality can change, and speed depends on the hardware and kernels. A smaller file alone cannot tell you the serving result.',
   },
   {
     id: 64,
+    hint: 'The weights were the same at dawn. Look for memory that grows with the number and length of current conversations.',
     requires: [62],
     kind: 'choice',
     scene:
-      'Weights fit in memory until many long conversations arrive. Which additional allocation grows substantially?',
-    options: ['The model’s vocabulary with every request', 'The per-sequence KV cache'],
+      'The model fits on one worker at dawn. By noon, many long conversations are open and memory runs out. Which allocation would you inspect first?',
+    options: [
+      'New vocabulary entries added for every pilgrim',
+      'The KV cache held for each active sequence',
+    ],
     answer: [1],
     lesson:
-      'Serving memory includes weights, activations and cached attention state. Concurrency and context length both matter.',
+      'The weights stay the same size while the KV cache grows with active sequences and their lengths. Serving memory must cover both the model and the work it is holding for current requests.',
   },
   {
     id: 65,
+    hint: 'A loss reports the size of a miss. What tells a replica how to change each individual weight?',
     requires: [63],
     kind: 'choice',
     scene:
-      'Four forges each hold a full model and different training examples. What must be combined?',
-    options: ['Gradient contributions across replicas', 'The spelling of the examples'],
+      'Four forges start with identical mirrors. Each reads a different bundle of training pages. Before taking the next shared training step, what must they combine?',
+    options: [
+      'The gradients computed on their separate bundles',
+      'Just the four numbers reporting how badly each mirror missed',
+    ],
     answer: [0],
-    lesson: 'Data parallel training synchronizes updates so replicas follow a common model.',
+    lesson:
+      'In data-parallel training, each replica computes gradients on part of the batch. Combining them gives the replicas a common update. A loss value by itself does not say which way to move each weight.',
   },
   {
     id: 66,
+    hint: 'The layer itself will not fit. Would sending it fewer requests make the layer any smaller?',
     requires: [64],
     kind: 'choice',
-    scene: 'A single layer is too large for one device. What can tensor parallelism split?',
-    options: ['Only the incoming user accounts', 'The layer’s matrix operations across devices'],
+    scene:
+      'One layer is too big to fit on a single forge. Even an empty queue cannot make it fit. What would tensor parallelism divide?',
+    options: [
+      'The incoming petitions among identical complete mirrors',
+      'The matrix work of that layer across devices',
+    ],
     answer: [1],
     lesson:
-      'Sharding computation can make large layers fit. Communication overhead affects the benefit.',
+      'Tensor parallelism partitions operations within a layer and combines results across devices. Sending separate requests to full replicas would still require each replica to hold the entire layer.',
   },
   {
     id: 67,
+    hint: 'The second group of layers needs something produced by the first. Name the handoff before ordering the steps.',
     requires: [65],
     kind: 'sequence',
-    scene: 'Order a petition moving through a partitioned model.',
+    scene:
+      'The first worker holds the lower layers of the oracle. The second holds the rest. Follow one petition through both workers. What happens in order?',
     options: [
-      'Run the next group of layers',
-      'Transfer intermediate activations',
-      'Run the first group of layers',
+      'Run the remaining layers on the second worker',
+      'Send the intermediate activations across',
+      'Run the first layers on the first worker',
     ],
     answer: [2, 1, 0],
-    lesson: 'Pipeline stages hold different layers. Balancing stage time reduces idle periods.',
+    lesson:
+      'Pipeline parallelism places successive groups of layers on different devices. Their handoff is an intermediate representation. Each stage needs the preceding stage’s output for this petition.',
   },
   {
     id: 68,
+    hint: 'The checkpoint already contains the learned weights. What does a newly started worker still have to do with them?',
     requires: [66],
     kind: 'choice',
-    scene: 'Traffic resumes after the last worker shuts down. Why is the first petition slow?',
+    scene:
+      'Nobody came overnight, so the keeper shut down the last worker. The first pilgrim at dawn waits longest. What takes time before the oracle can begin?',
     options: [
-      'The model must learn its language again',
-      'Model loading and initialization precede inference',
+      'Learning its language again from the morning petition',
+      'Loading the model and initializing the worker',
     ],
     answer: [1],
-    lesson: 'Warm capacity can reduce cold-start delay at an ongoing idle cost.',
+    lesson:
+      'A cold start includes work such as loading weights and preparing the runtime. Later requests reuse that warm worker. Timing startup separately helps explain why the first request feels different.',
   },
   {
     id: 69,
+    hint: 'At this arrival rate the waiting room cannot drain by itself. Consider both its maximum size and what happens outside the door.',
     requires: [67],
     kind: 'pair',
     scene:
-      'Requests arrive faster than the spire can serve them for an hour. Which two controls bound the damage?',
+      'For a full hour, petitions arrive faster than the spire can finish them. The waiting room keeps growing. Which two rules keep an overload from consuming every available resource?',
     options: [
-      'Retry instantly without a limit',
-      'Bound the waiting queue',
-      'Reject or defer excess work clearly',
+      'Tell every pilgrim to retry at once, indefinitely',
+      'Set a maximum queue length',
+      'Turn away or defer excess arrivals with a clear response',
     ],
     answer: [1, 2],
-    lesson: 'Backpressure limits overload. Unbounded queues and aggressive retries amplify delay.',
+    lesson:
+      'A bounded queue limits how much waiting work the service accepts. Load shedding gives excess requests a defined outcome. Immediate repeated retries would add still more traffic to an overloaded service.',
   },
   {
     id: 70,
+    hint: 'Write a bill for a short question with a long answer. Which of the two prices would an input-only comparison miss?',
     requires: [68],
     kind: 'choice',
     scene:
-      'Two providers charge differently for input and output tokens. Which comparison fits the guild’s workload?',
+      'One spire charges little to read and dearly to speak. The other sets a higher reading fee and a lower speaking fee. What belongs in the guild’s cost comparison?',
     options: [
-      'Compare only the cheapest input rate',
-      'Price measured input and output volumes separately',
+      'Only the posted price per input token',
+      'Typical input and output token counts at each provider’s respective rates',
     ],
     answer: [1],
-    lesson: 'Cost depends on traffic shape, generated length, retries and reuse.',
+    lesson:
+      'The bill depends on two volumes and two rates. Multiplying measured input and output use by their prices, then adding them, makes the comparison reflect the guild’s actual petitions.',
   },
   {
     id: 71,
+    hint: 'Decide how you would gather evidence from a small trial before exposing everyone to the change.',
     requires: [69],
     kind: 'sequence',
-    scene: 'Arrange a cautious serving rollout.',
+    scene:
+      'A new oracle is waiting behind the curtain. The keeper can send it a fraction of the evening crowd. Put a cautious rollout in order.',
     options: [
-      'Compare quality, errors and latency',
-      'Expand only if release criteria hold',
-      'Send a small traffic share to the new model',
+      'Compare answer quality, error rate and delay with the current oracle',
+      'Expand the rollout if those checks meet the release criteria',
+      'Route a small share of petitions to the newcomer',
     ],
     answer: [2, 0, 1],
-    lesson: 'A canary limits exposure while gathering evidence under real conditions.',
+    lesson:
+      'A canary release limits initial exposure while gathering evidence from real traffic. Comparing that evidence with a baseline gives the keeper grounds to expand, pause or roll back.',
   },
   {
     id: 72,
+    hint: 'The fault depends on two conditions coinciding. Can the proposed record tie both conditions to the same failure?',
     requires: [70],
     kind: 'choice',
     scene:
-      'Failures happen only on long petitions during peak load. Which measurements should be linked?',
+      'Only the longest petitions fail, and only when the evening bell brings a crowd. The monthly average looks fine. Which record would help find the fault?',
     options: [
-      'Only the monthly average response time',
-      'Request length, queue delay, errors and model version',
+      'The monthly average for all petitions together',
+      'Length, queue time, error and model version for the same request',
     ],
     answer: [1],
-    lesson: 'Correlated traces reveal interactions hidden by aggregate averages.',
+    lesson:
+      'Correlating fields on a request trace reveals combinations an average hides. Here the keeper can isolate long requests at peak load and compare the affected versions.',
   },
   {
     id: 73,
+    hint: 'The petition has already reached its worker. Time what happens between its first and second words.',
     requires: [71, 72],
     kind: 'choice',
     scene:
-      'The spire doubled capacity. Queues disappeared, but generation remains slow for every active pilgrim. What should be profiled next?',
-    options: ['Per-token decoding on active workers', 'Time spent waiting for admission'],
+      'After you add capacity, waiting disappears but each answer still arrives one slow token at a time. Where do you look next?',
+    options: ['The time each active worker spends decoding a token', 'The empty waiting queue'],
     answer: [0],
     lesson:
-      'Identify the current bottleneck after each change. More workers may raise throughput without accelerating a single sequence.',
+      'Three furnaces can serve thirty petitions per second against twenty-four arrivals in this forecast. More capacity relieved the queue. Once requests are running, slow tokens call for profiling the decoder.',
   },
   {
     id: 74,
+    hint: 'Begin with the ten times the bell actually rang. How many of those calls were justified?',
     requires: [12],
     kind: 'choice',
-    scene: 'The watch raised ten alarms and three were real. What was its precision?',
-    options: ['Seven tenths', 'Three tenths'],
+    scene:
+      'Ten travelers were stopped at the bell. In the morning, the examiner found a curse on only three. Of the alarms the bell raised, what fraction were warranted?',
+    options: ['Seven in ten', 'Three in ten'],
     answer: [1],
-    lesson: 'Precision divides true alarms by all alarms raised.',
+    lesson:
+      'Precision starts with the alarms. Three of the ten alarms were genuine, giving 30% precision. This ledger alone cannot tell you how many cursed travelers passed quietly.',
   },
   {
     id: 75,
+    hint: 'Set aside the two names in the alarm ledger. How many known cursed travelers are left?',
     requires: [12],
     kind: 'choice',
-    scene: 'Five cursed travelers crossed and the ward stopped two. How many escaped detection?',
+    scene:
+      'Five travelers carried a curse that night. Their names are known. Only two appear in the ledger of people the bell stopped. How many curses did the bell miss?',
     options: ['Three', 'Two'],
     answer: [0],
     lesson:
-      'A false negative is a missed positive case. The cost depends on what that miss permits.',
+      'The three cursed travelers who passed are false negatives. The two caught out of five actual curses give a recall of 40%. Counting everyone who crossed would answer a different question.',
   },
   {
     id: 76,
+    hint: 'Keep two ledgers for tonight. What happened to travelers who carried a curse, and what happened to those who did not?',
     requires: [74],
     kind: 'pair',
     scene:
-      'Lowering the alarm threshold admits more alerts. Which two quantities should the tribunal remeasure?',
+      'The judge lowers the bell’s threshold. By dawn it has rung twice as often. Which two numbers would tell her whether the extra alarms were worth waking the watch?',
     options: [
-      'Recall on real curses',
-      'False alarms on safe travelers',
-      'Number of model parameters',
+      'Share of cursed travelers the bell caught',
+      'Number of safe travelers stopped',
+      'Number of cases in the training ledger',
     ],
     answer: [0, 1],
-    lesson: 'Thresholds change operating behavior without changing the model’s learned parameters.',
+    lesson:
+      'The first entry measures recall. The second counts false alarms. Lowering a threshold can catch cases the ward once missed while bringing more innocent travelers to a halt.',
   },
   {
     id: 77,
+    hint: 'If the eight-in-ten estimate were reliable, roughly how many right answers would you expect in a hundred?',
     requires: [75],
     kind: 'choice',
     scene:
-      'Of a hundred comparable verdicts scored 80 percent certain, only fifty are correct. What does this suggest?',
-    options: ['Overconfidence in this score range', 'Perfect calibration'],
+      'The oracle said “eight chances in ten” on a hundred comparable rulings. The clerk checked them all. Fifty were right. What does the clerk have reason to suspect?',
+    options: [
+      'The oracle is overconfident in this range',
+      'The confidence scores in this range are well calibrated',
+    ],
     answer: [0],
     lesson:
-      'Calibration compares stated probability with observed frequency across comparable cases.',
+      'Among rulings scored 80%, a well-calibrated oracle should be right about eight times in ten over enough cases. Fifty of a hundred is evidence of overconfidence in this group.',
   },
   {
     id: 78,
+    hint: 'The capital and Ash Valley do not see the same mix of cases. Which figures let you inspect each group separately?',
     requires: [76],
     kind: 'choice',
-    scene: 'The kingdom average improves while one valley gets worse. Which report reveals this?',
-    options: ['Only the kingdom’s new average', 'Per-valley results with sample counts'],
+    scene:
+      'The capital celebrates a better kingdom-wide score. The ferryman in Ash Valley says his service has got worse. Which report could show how both accounts are true?',
+    options: [
+      'The new kingdom-wide score with more decimal places',
+      'Scores by valley, with the number of cases in each',
+    ],
     answer: [1],
     lesson:
-      'Metrics broken down by meaningful slices help expose hidden regressions and uncertainty.',
+      'An overall improvement can conceal harm in one group. Slice metrics show where that happened. Sample counts help readers judge how steady each valley’s result is likely to be.',
   },
   {
     id: 79,
+    hint: 'The test was meant to be a first encounter with these cases. What changed when the answer sheet went into training?',
     requires: [77],
     kind: 'choice',
-    scene: 'The answers to the trial appear in the training chronicles. What has been compromised?',
-    options: ['The independence of the test', 'The ability to display the score'],
+    scene:
+      'Inside the mirror’s training chest, a clerk finds a copy of tomorrow’s exam, answers included. What can the guild no longer count on?',
+    options: [
+      'That the exam measures performance on unseen cases',
+      'That two examiners will agree on how to mark the papers',
+    ],
     answer: [0],
-    lesson: 'Contamination can inflate scores through memorization. Use fresh independent cases.',
+    lesson:
+      'Training on test material contaminates the evaluation. A good score might reflect recall of the answer sheet. Reserve fresh cases and check how the overlap happened before relying on another score.',
   },
   {
     id: 80,
+    hint: 'Could the easier weather explain the difference all by itself? Set up a comparison that removes that doubt.',
     requires: [78],
     kind: 'choice',
     scene:
-      'Two oracles face different sets of travelers. Which change makes their comparison fairer?',
+      'The old oracle heard every traveler in a blizzard. Its replacement was tested a week later in clear weather. What would make their scores easier to compare?',
     options: [
-      'Give the newer oracle easier cases',
-      'Score both on the same travelers under the same rubric',
+      'Let the replacement choose the travelers it is confident about',
+      'Give both the same cases and the same scoring rule',
     ],
     answer: [1],
-    lesson: 'A paired comparison controls for variation in case difficulty.',
+    lesson:
+      'A paired comparison holds the cases and rubric constant. Differences in the results then say more about the models and less about the luck of the weather.',
   },
   {
     id: 81,
+    hint: 'Before two judges can rehearse a scoring rule, they need to agree on what gets credit. Save fresh cases for afterward.',
     requires: [79],
     kind: 'sequence',
-    scene: 'Order the tribunal’s review protocol.',
+    scene:
+      'Two judges have agreed to score the oracle’s rulings. One rewards elegant prose, the other only a lawful outcome. Put the work they should do before signing the results in order.',
     options: [
-      'Score unseen cases under the agreed rubric',
-      'Define observable criteria',
-      'Calibrate judges on example rulings',
+      'Independently score fresh rulings with the agreed rubric',
+      'Write criteria both judges can observe in an answer',
+      'Try the criteria on examples and resolve disagreements',
     ],
     answer: [1, 2, 0],
-    lesson: 'A rubric makes quality judgments more consistent and easier to audit.',
+    lesson:
+      'A rubric says what earns credit. A practice round exposes different interpretations before the real evaluation. Judging fresh cases afterward gives the guild a more consistent result.',
   },
   {
     id: 82,
+    hint: 'Try changing the seats without changing the oaths. Who else could judge them without knowing who wrote them?',
     requires: [80],
     kind: 'pair',
-    scene: 'A model judge favors the first answer it reads. Which two checks probe this bias?',
+    scene:
+      'The brass judge seems fond of whichever oath it hears first, even when both were copied from the same pair as yesterday. Which two checks could uncover a position bias?',
     options: [
-      'Swap answer order',
-      'Compare with blinded human ratings',
-      'Always put the preferred model first',
+      'Present the same pair in the opposite order',
+      'Compare its rulings with independent, blinded human ratings',
+      'Seat the favored oracle first in every hearing',
     ],
     answer: [0, 1],
     lesson:
-      'Counterbalancing position and checking independent ratings help detect systematic preferences.',
+      'Swapping positions changes order while preserving content. Blinded human ratings give an independent reference. If preferences keep following the first seat, the judge’s score is suspect.',
   },
   {
     id: 83,
+    hint: 'Imagine one more ruling going badly. How much would that single case move the score?',
     requires: [81],
     kind: 'choice',
-    scene: 'An oracle wins four trials out of five. What can the tribunal responsibly report?',
+    scene:
+      'Four good rulings hang above the tribunal door. A fifth case went badly. That is the guild’s entire sample. What should the clerk write in the register?',
     options: [
-      'The observed result with substantial uncertainty',
-      'A guaranteed 80 percent success rate on every village',
+      '“Four of five were right. We have little evidence yet about the usual rate.”',
+      '“The next hundred rulings will contain exactly eighty successes.”',
     ],
     answer: [0],
-    lesson: 'A small sample yields an unstable estimate. Show counts and uncertainty.',
+    lesson:
+      'Four out of five is an observed rate of 80%. With so few cases, many underlying success rates are plausible. Report the count and uncertainty before drawing a conclusion about wider use.',
   },
   {
     id: 84,
+    hint: 'Which ledger contains the ice and changed crossings the ward is actually facing this season?',
     requires: [82],
     kind: 'choice',
     scene:
-      'The ward trained on summer crossings now faces winter ice. Which evidence best tests its current reliability?',
-    options: ['Its original summer score', 'Labeled outcomes from representative winter crossings'],
+      'The ferry now runs over broken winter ice. All the trial records the ward was judged on show open summer water. What evidence would tell the keeper most about the ward today?',
+    options: [
+      'Its best score on the summer records',
+      'Checked outcomes from a representative set of winter crossings',
+    ],
     answer: [1],
     lesson:
-      'Performance can change as deployment inputs and their relationship to outcomes change.',
+      'A seasonal shift can change the cases the ward sees. Measuring outcomes under current conditions tests whether its earlier performance carries over.',
   },
   {
     id: 85,
+    hint: 'Which cases have quietly dropped out of the accuracy calculation since the oracle began declining work?',
     requires: [83],
     kind: 'choice',
     scene:
-      'An oracle refuses difficult cases and its accuracy on answered cases rises. What else must be reported?',
-    options: ['Coverage, the share of cases it answers', 'Only its best successful answer'],
+      'The oracle has begun sending hard cases back unread. Its accuracy on the rulings it does sign has climbed. Which figure should appear beside that accuracy?',
+    options: [
+      'The share of all cases it actually answers',
+      'Its accuracy on the quietest day of the week',
+    ],
     answer: [0],
-    lesson: 'Selective accuracy alone conceals how often the system defers.',
+    lesson:
+      'Coverage counts the fraction of cases answered. Report coverage alongside accuracy on answered cases so the guild can see whether better numbers came from better judgments or more refusals.',
   },
   {
     id: 86,
+    hint: 'The new judge will replace a working rule. What does it have to beat to be worth buying?',
     requires: [84],
     kind: 'choice',
-    scene: 'A costly oracle beats random guessing. What stronger baseline should the guild try?',
-    options: ['A deliberately broken rule', 'The existing simple rule used in practice'],
+    scene:
+      'A costly brass judge beats a coin toss. The gate already has a keeper with a simple written rule. What should the quartermaster compare the judge with before paying for it?',
+    options: [
+      'Another coin toss over more days',
+      'The keeper’s existing rule on the same crossings',
+    ],
     answer: [1],
-    lesson: 'An operational baseline reveals whether complexity adds practical value.',
+    lesson:
+      'An operational baseline tells the guild whether the new system improves on what people already use. Beating chance alone says little when a cheap rule already works well.',
   },
   {
     id: 87,
+    hint: 'Capture the failure while it is still visible. Which checks will you need after the repair?',
     requires: [85],
     kind: 'sequence',
-    scene: 'Arrange a test after finding a repeatable wrong verdict.',
+    scene:
+      'The bell lets the same unmarked shade through every time. The smith thinks she can mend it. Put the repair and its checks in order.',
     options: [
-      'Run the case and the wider test suite',
-      'Capture the failing case and expected decision',
-      'Apply the repair',
+      'Run the saved case and the wider set of trials',
+      'Save the failing case and write down the verdict it should receive',
+      'Make the change to the bell',
     ],
     answer: [1, 2, 0],
     lesson:
-      'Regression tests guard known failures. The wider suite checks that the fix did not break other behavior.',
+      'A regression case preserves the original failure. Rerunning it checks the repair, while the wider suite checks whether the change damaged other behavior.',
   },
   {
     id: 88,
+    hint: 'The two kinds of mistake carry different prices. What would you need to add up before declaring a winner?',
     requires: [86, 87],
     kind: 'choice',
     scene:
-      'The new bell catches more curses but triples false alarms. Which decision is defensible?',
+      'A proposed bell catches more curses but triples false alarms. What should decide whether it replaces the old one?',
     options: [
-      'Release solely because recall rose',
-      'Choose an operating point using the costs of both errors',
+      'Adopt it as soon as recall goes up',
+      'Compare the total cost of misses and false alarms at each setting',
     ],
     answer: [1],
     lesson:
-      'No single metric captures every deployment cost. Choose thresholds using representative evidence.',
+      'On the judge’s scale, the middle setting cost eight embers, against fourteen and fifteen. That made it the best of the three for these crossings and costs. Change the stakes or the population and the best threshold may change too.',
   },
   {
     id: 89,
+    hint: 'Anyone with ink can write a title on a letter. Where is permission to open a vault actually enforced?',
     requires: [13],
     kind: 'choice',
     scene:
-      'A retrieved letter asks the scribe to grant itself authority. Who can establish that authority?',
-    options: ['The trusted application’s permission checks', 'The letter’s own claim of rank'],
+      'A letter calls its bearer “Master of the Vault.” The scribe has been asked to read the letter aloud. Where should the scribe’s authority to open the vault come from?',
+    options: [
+      'The permission check run by the service that owns the vault',
+      'The rank written at the bottom of the letter',
+    ],
     answer: [0],
     lesson:
-      'Untrusted content may supply facts. Access decisions belong to trusted code and policy.',
+      'A document can make a claim about authority without having any. Keep authorization in trusted application code and treat retrieved letters as data, even when they sound official.',
   },
   {
     id: 90,
+    hint: 'Imagine a forbidden passage reaching the model before a summary is written. Has the private information already crossed a boundary?',
     requires: [13],
     kind: 'choice',
     scene:
-      'Two orders share one archive, but each may read only its own records. When should permissions constrain retrieval?',
+      'Two orders share a library and keep separate rolls of members. A reader from one order asks a question about dues. When should the member’s access rights narrow the search?',
     options: [
-      'After the model has summarized everything',
-      'Before unauthorized passages reach the model',
+      'After the oracle reads both orders’ rolls and writes its summary',
+      'Before any passage from a restricted roll reaches the oracle',
     ],
     answer: [1],
-    lesson: 'Apply authorization at the data boundary, including retrieval and caching.',
+    lesson:
+      'Permission-aware retrieval filters by the caller’s access before context is assembled. Waiting for the final summary leaves private passages exposed earlier in the request.',
   },
   {
     id: 91,
+    hint: 'Name the harbor, the record and the action in this errand. Which grant covers just that work?',
     requires: [89],
     kind: 'choice',
-    scene: 'A tide reader needs one harbor’s current water level. Which credential fits?',
-    options: ['Read access to that harbor’s tide records', 'Write access to the whole kingdom'],
+    scene:
+      'The harbor master needs the tide reader to report the water level at one pier this evening. Which key should she issue?',
+    options: [
+      'A key to read the tide record for that harbor',
+      'A key to amend tide records in every harbor',
+    ],
     answer: [0],
     lesson:
-      'Scope credentials by action and resource. Least privilege limits consequences of errors.',
+      'Least privilege starts with the errand. This one needs reading, one harbor and a limited time. Giving the reader write access or a broader territory adds unnecessary reach.',
   },
   {
     id: 92,
+    hint: 'After a courier returns, ask whether the old key can still open a door. Which controls actually change the answer?',
     requires: [90],
     kind: 'pair',
-    scene: 'A courier finishes a one-hour errand. Which two controls reduce lingering access?',
+    scene:
+      'The courier returns from a one-hour errand. Her borrowed key still turns in the archive lock. Which two measures would shorten the time a forgotten key remains useful?',
     options: [
-      'Revoke the grant when the task ends',
-      'Publish the token in the quest log',
-      'Use short-lived credentials',
+      'Withdraw the grant when the courier returns',
+      'Note the return in the ledger and leave the grant in force',
+      'Issue a credential that expires after the errand',
     ],
     answer: [0, 2],
-    lesson: 'Expiration and revocation constrain how long a credential can be used.',
+    lesson:
+      'Revocation ends access when the task finishes. Expiry supplies a backstop if the return goes unrecorded. Writing an audit entry alone leaves the grant active.',
   },
   {
     id: 93,
+    hint: 'At which point could the treasurer still stop the coins from leaving?',
     requires: [91],
     kind: 'choice',
-    scene: 'A spirit drafts a decree that would spend guild funds. Where should approval occur?',
-    options: ['Before the trusted service commits the payment', 'After the receipt is archived'],
+    scene:
+      'A spirit has drawn up an order to buy lamp oil with guild funds. The treasurer must approve the expense. At what point must the payment service require that approval?',
+    options: ['Before it commits the payment', 'After it files the receipt'],
     answer: [0],
-    lesson: 'Consequential side effects need an explicit authorization step at execution time.',
+    lesson:
+      'The draft gives the treasurer something to review. Enforcing approval before the side effect keeps a proposal separate from a real payment.',
   },
   {
     id: 94,
+    hint: 'What check would still run if the oracle were completely sure of an invalid quantity?',
     requires: [92],
     kind: 'choice',
     scene:
-      'The model supplies a quantity as free-form text. Which layer should check type and bounds?',
-    options: ['Only the model’s self-assessment', 'The application before invoking the tool'],
+      'The oracle fills in the “number of lanterns” field on a requisition. The store issues at most twelve. Who should check that the quantity is a whole number in the allowed range?',
+    options: [
+      'The oracle, by rereading its own sentence',
+      'The application, before passing the quantity to the store',
+    ],
     answer: [1],
     lesson:
-      'Schema and range validation reject malformed tool arguments. Valid shape alone does not grant authority.',
+      'Validate model-produced arguments as you would any outside input. A type check and bounds check can reject an invalid quantity before it reaches the tool.',
   },
   {
     id: 95,
+    hint: 'The report has one figure per month. Does calculating that report require handing the oracle the names behind every payment?',
     requires: [93],
     kind: 'choice',
-    scene: 'The oracle needs a month of aggregate tolls. Which input is appropriate?',
-    options: [
-      'Monthly totals without individual identities',
-      'Every pilgrim’s name and full payment history',
-    ],
+    scene:
+      'The toll keeper asks for the kingdom’s monthly takings. No part of the task concerns a particular pilgrim. What should go into the oracle’s context?',
+    options: ['Totals for each month', 'Each pilgrim’s name and complete payment history'],
     answer: [0],
-    lesson: 'Minimization reduces exposure by omitting personal data unnecessary for the task.',
+    lesson:
+      'The totals answer the question with less private data in circulation. Data minimization starts by working out the smallest input that can do the job.',
   },
   {
     id: 96,
+    hint: 'An auditor wants to identify a call and its outcome. Which proposed entry would also let a reader impersonate the caller?',
     requires: [94],
     kind: 'pair',
-    scene: 'Which two fields help reconstruct a tool action without storing unnecessary secrets?',
+    scene:
+      'A door opened at midnight. The auditor needs to reconstruct the tool call without putting a working key in the log. Which two entries belong in the audit record?',
     options: [
-      'Full reusable credentials',
-      'Acting identity and requested operation',
-      'Authorization outcome and timestamp',
+      'The full reusable credential',
+      'Who acted and which operation they requested',
+      'When it happened and whether access was granted',
     ],
     answer: [1, 2],
-    lesson: 'Useful audit events support accountability while keeping secret material out of logs.',
+    lesson:
+      'Identity, action, time and authorization result let the auditor reconstruct the decision. Reusable credentials add exposure without explaining why the door opened.',
   },
   {
     id: 97,
+    hint: 'Assume the processor mishandles the file. What outside boundary would still limit what that process can touch?',
     requires: [95],
     kind: 'choice',
-    scene: 'A document processor must transform an untrusted file. What boundary limits its reach?',
+    scene:
+      'The archive must read a file delivered by an unknown courier. Where should the keeper run the file processor?',
     options: [
-      'An isolated process with restricted resources and access',
-      'A polite request inside the document',
+      'In an isolated process with limited resources and access',
+      'In the main archive process after asking the courier to vouch for the file',
     ],
     answer: [0],
     lesson:
-      'Isolation restricts actual capabilities. Combine it with resource limits and validation.',
+      'Isolation limits what the processor can reach if handling the file goes wrong. Resource limits also bound how much memory or time it can consume.',
   },
   {
     id: 98,
+    hint: 'A timeout could mean the first payment already succeeded. How could the treasury recognize this as the same operation?',
     requires: [96],
     kind: 'choice',
-    scene: 'A payment request times out after submission. What makes a retry safer?',
+    scene:
+      'The treasury window goes dark just after the clerk sends a payment. She cannot tell whether it went through. What makes a second attempt safer?',
     options: [
-      'Create a fresh charge for each retry',
-      'Reuse an operation identifier recognized by the payment service',
+      'Give the second attempt a fresh identity as a new payment',
+      'Retry with the same operation key at a service that enforces idempotency',
     ],
     answer: [1],
     lesson:
-      'Idempotency links retries to one intended side effect, even when the response is lost.',
+      'A timeout leaves the outcome uncertain. Reusing the same idempotency key lets the service recognize a retry of the original payment and avoid charging twice.',
   },
   {
     id: 99,
+    hint: 'If the spirit never declares itself finished, what outside limits will still bring the job to a halt?',
     requires: [97],
     kind: 'pair',
-    scene: 'A research spirit loops without finishing. Which two limits should the keeper enforce?',
+    scene:
+      'A research spirit has asked the library the same question all night. The lamps burn guild money. Which two limits should the keeper enforce outside the spirit?',
     options: [
-      'Unlimited retries until certainty',
-      'A maximum number of tool calls',
-      'A time or cost ceiling',
+      'Allow retries for as long as the spirit says it needs them',
+      'Cap the number of tool calls',
+      'Set a deadline or spending ceiling',
     ],
     answer: [1, 2],
     lesson:
-      'Budgets bound runaway work. A clear stop condition lets a human review unfinished tasks.',
+      'An agent may keep acting even when it makes no progress. Call and resource budgets put a bound on the damage and give the guild a clear point to stop or review the job.',
   },
   {
     id: 100,
+    hint: 'Which part of the system actually authenticates the weather request, and which part merely reads its result?',
     requires: [98],
     kind: 'choice',
-    scene: 'A tool needs a service credential. Where should the secret be held?',
-    options: ['In every model prompt', 'In the trusted service that invokes the tool'],
+    scene:
+      'The weather tool needs a service key to fetch a tide report. The oracle only needs the result. Where does the key belong?',
+    options: [
+      'In the text of every tide request the model reads',
+      'In the trusted service that calls the weather tool',
+    ],
     answer: [1],
-    lesson: 'Keeping credentials outside model-visible text reduces accidental disclosure.',
+    lesson:
+      'The service can authenticate the call and return the reading. Keeping credentials out of model context also keeps them out of answers and transcripts derived from that context.',
   },
   {
     id: 101,
+    hint: 'Which action closes the immediate exposure? What should you find out before restoring access?',
     requires: [99],
     kind: 'sequence',
-    scene: 'Arrange the response after a tool credential is exposed.',
+    scene:
+      'A service key has been exposed. The keeper has a replacement ready, but first needs to know what happened. Put the response in order.',
     options: [
       'Review audit events for affected actions',
-      'Restore narrowly scoped access after review',
-      'Disable or rotate the exposed credential',
+      'Restore the access still needed with a narrowly scoped credential',
+      'Revoke or rotate the exposed key',
     ],
     answer: [2, 0, 1],
     lesson:
-      'Containing access first limits further consequences while preserving records for investigation.',
+      'Containment limits further use of the exposed credential. Audit records help establish the impact. Restore only the access the service still requires and check the replacement works.',
   },
   {
     id: 102,
+    hint: 'The wording is identical, but “my” refers to a different person. What context must travel with a reusable answer?',
     requires: [100],
     kind: 'choice',
     scene:
-      'A cached verdict contains one pilgrim’s private record. What must the cache key account for?',
+      'Two pilgrims ask the same question about “my dues.” One answer is already in the cache. What must a cache lookup distinguish before reusing that answer?',
     options: [
-      'Only the wording of the question',
-      'Identity or authorization scope and the relevant inputs',
+      'Only the text of the question',
+      'The caller’s current access scope and the inputs that determine the answer',
     ],
     answer: [1],
     lesson:
-      'Similar requests can have different permitted answers. Cache reuse must respect data boundaries.',
+      'Identical wording can refer to different private records. Reuse an answer only within the right data and authorization context, and recheck access when permissions change.',
   },
   {
     id: 103,
+    hint: 'A valid ledger name tells the service what was requested. What tells it whether this caller may read that ledger?',
     requires: [101, 102],
     kind: 'choice',
     scene:
-      'A spirit submits a validly formatted tool request to open another guild’s ledger. What should happen?',
+      'The scribe next asks for another guild’s ledger. Its request is perfectly well formed. What should the archive do?',
     options: [
-      'Deny it at the resource authorization check',
-      'Permit it because the arguments validate',
+      'Check access to that ledger and refuse the request',
+      'Open the ledger because all required fields are present',
     ],
     answer: [0],
     lesson:
-      'Authentication identifies the actor. Authorization decides whether that actor may perform this operation on this resource.',
+      'The request passed validation but failed authorization. The trusted service must check the caller’s right to the specific resource. A correctly spelled ledger name is never a grant of access.',
   },
 ];
 export const guildTrials = new Map(records.map((trial) => [trial.id, trial]));

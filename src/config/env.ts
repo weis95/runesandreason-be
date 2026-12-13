@@ -19,7 +19,10 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   RECOVERY_FROM: z.string().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),
-  TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
+  STRIPE_PRICE_ID: z
+    .string()
+    .regex(/^price_[a-zA-Z0-9]+$/)
+    .optional(),
   ADMIN_EMAIL: z
     .email()
     .transform((value) => value.toLowerCase())

@@ -28,11 +28,24 @@ export class RecoveryController {
       const token = randomBytes(32).toString('hex');
       const now = Date.now(),
         digest = this.store.digest(token);
-      const issued = this.store.db
-        .prepare(
-          'INSERT INTO recovery VALUES(?,?,?) ON CONFLICT(learner) DO UPDATE SET digest=excluded.digest,expires=excluded.expires WHERE recovery.expires <= ?',
-        )
-        .run(user.id, digest, now + 1800000, now + 1740000);
+      const db = this.store.db;
+      db.exec('BEGIN IMMEDIATE');
+      let previous;
+      let issued;
+      try {
+        previous = db
+          .prepare('SELECT digest,expires FROM recovery WHERE learner=? AND expires>?')
+          .get(user.id, now);
+        issued = db
+          .prepare(
+            'INSERT INTO recovery VALUES(?,?,?) ON CONFLICT(learner) DO UPDATE SET digest=excluded.digest,expires=excluded.expires WHERE recovery.expires <= ?',
+          )
+          .run(user.id, digest, now + 1800000, now + 1740000);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
       if (issued.changes) {
         const url = new URL('/recover', env.SITE_URL);
         url.hash = token;
@@ -56,7 +69,12 @@ export class RecoveryController {
           });
           if (!sent.ok) throw new Error('Email delivery failed');
         } catch {
-          this.store.db.prepare('DELETE FROM recovery WHERE digest=?').run(digest);
+          // Only undo this issuance. A newer request or a completed reset wins.
+          if (previous) {
+            this.store.db
+              .prepare('UPDATE recovery SET digest=?,expires=? WHERE learner=? AND digest=?')
+              .run(previous.digest, previous.expires, user.id, digest);
+          } else this.store.db.prepare('DELETE FROM recovery WHERE digest=?').run(digest);
           throw new ServiceUnavailableException('Recovery email is temporarily unavailable.');
         }
       }

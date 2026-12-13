@@ -24,9 +24,9 @@ export const encounterBoards: Record<number, Board> = {
   15: {
     title: 'The Twin Ledgers',
     scene:
-      'The ferryman brings two manifests. One calls the voyage “the storm crossing”; the other calls it “the night of black water.” Both carry voyage seal VII. A third, the dawn ferry, carries seal VIII.',
+      'There are three manifests under the floorboard. “Storm crossing” and “Black water” both bear voyage seal VII. “Dawn ferry” bears VIII. One voyage is to stay sealed for the exam.',
     guidance:
-      'Build a training pile containing both accounts of voyage VII. Leave voyage VIII in the sealed test pile. Tap a record to move it between piles.',
+      'Set aside the dawn voyage for the test. Move the other voyage’s accounts into training by selecting their titles.',
     tools: ['Storm crossing · VII', 'Dawn ferry · VIII', 'Black water · VII'],
     press: equip,
     inspect: (d) =>
@@ -35,14 +35,14 @@ export const encounterBoards: Record<number, Board> = {
         .join(' / '),
     target: [0, 2],
     commit: 'Seal the test ledger',
-    miss: 'Read the voyage seals. Two accounts of the same voyage belong together even when their wording differs.',
+    miss: 'Read the seals, not the titles. Would the mirror be tested on a voyage it had already studied?',
   },
   44: {
     title: 'The Split Decree',
     scene:
-      'Two decrees return on the ferry. The first reads “Pass at dawn. Except in flood, when the ferry must wait.” The second records a flood at dawn. The reader can retrieve only two passages: the rule containing “Pass” and the witness report.',
+      '“Pass at dawn. Except in flood, when the ferry must wait.” One tablet holds the law. A witness reports a flood at dawn. The reader gets the witness and just one piece of the law, the one containing “Pass.”',
     guidance:
-      'Move the cut in the law. Read the resulting evidence and keep the flood exception with the rule it qualifies.',
+      'Choose where to cut the law. Check what the reader will actually receive alongside the witness.',
     tools: ['Cut after “Pass at dawn”', 'Cut after the flood exception'],
     press: pick,
     inspect: (d) =>
@@ -52,14 +52,14 @@ export const encounterBoards: Record<number, Board> = {
       ]),
     target: [1],
     commit: 'Send both passages',
-    miss: 'The reader lost the exception at the chunk boundary. Inspect the law passage before sending it.',
+    miss: 'Read the two passages on the stand. Is the line that changes the ruling at flood tide still there?',
   },
   59: {
     title: 'The Last Lantern',
     scene:
-      'Two petitions reach the spire. The ferryman waits nine seconds in a queue, then receives ten tokens per second. The healer starts immediately but receives one token per second.',
+      'The ferryman waits nine seconds before the first word, then hears ten tokens a second. The healer is seen at once but hears only one token a second.',
     guidance:
-      'Each lantern funds one change. Choose which petition gets the spare worker; the other gets a faster decoder. Inspect the predicted traces.',
+      'Assign a spare worker to one petition. The other gets a faster decoder. Read both forecasts before lighting the lanterns.',
     tools: ['Spare worker for the ferry', 'Spare worker for the healer'],
     press: pick,
     inspect: (d) =>
@@ -69,14 +69,13 @@ export const encounterBoards: Record<number, Board> = {
       ]),
     target: [0],
     commit: 'Light the lanterns',
-    miss: 'Find where each petition spends its time. Another worker absorbs queued arrivals; faster decoding changes the pace after generation starts.',
+    miss: 'Find the silent stretch in each petition. Waiting for a worker and waiting between words have different remedies.',
   },
   29: {
     title: 'The Broken Alphabet',
     scene:
-      'The ferryman scratches RAVEN on the vault. Its wheel has three slots. Available pieces are RA, V, EN and NE. Letters must appear in order.',
-    guidance:
-      'Choose pieces in sequence. Tap a chosen piece to remove it. This small wheel represents one tokenizer vocabulary.',
+      'The ferryman scratches RAVEN above the lock. The wheel has three slots. Its pieces read RA, V, EN and NE.',
+    guidance: 'Spell the inscription from left to right. Select a piece again to lift it out.',
     tools: ['NE', 'EN', 'RA', 'V'],
     press: (d, i) => (d.includes(i) ? d.filter((v) => v !== i) : [...d, i]),
     inspect: (d) =>
@@ -87,14 +86,14 @@ export const encounterBoards: Record<number, Board> = {
       ' / 3 tokens',
     target: [2, 3, 1],
     commit: 'Turn the token wheel',
-    miss: 'Read the inscription from left to right and check the order of its last two letters.',
+    miss: 'Read your pieces aloud. The wheel checks every letter, including the last two.',
   },
   28: {
     title: 'Temper the mirror',
     scene:
-      'The Ashen Smith offers three mirrors cast on successive nights. Only one may face the sealed test ledger.',
+      '“One mirror goes to trial,” says the Ashen Smith. “Mind which ledger you open.” Three checkpoints lie cooling on the bench.',
     guidance:
-      'Inspect the checkpoints. Choose the lowest validation loss. The sealed test ledger must stay shut during selection.',
+      'Inspect the three nights. Pick the checkpoint with the lowest validation loss and leave the final test ledger sealed.',
     tools: ['Inspect night two', 'Inspect night four', 'Inspect night eight'],
     press: pick,
     inspect: (d) =>
@@ -105,14 +104,14 @@ export const encounterBoards: Record<number, Board> = {
       ]),
     target: [1],
     commit: 'Temper this checkpoint',
-    miss: 'Compare validation loss across the three nights. Lower training loss can accompany worse performance on unseen records.',
+    miss: 'Check the validation reading on each mirror. A low training loss tells you how well it knows the pages it studied.',
   },
   43: {
     title: 'Bind the whisper scroll',
     scene:
-      'The Keeper will erase the end of any scroll longer than ten tokens. A judge needs the pilgrim’s flood report and the law that governs it.',
+      'The Whisper Keeper gives you ten tokens of wax. The judge needs to know what happened at the ferry and which law applies. Anything past the edge will be scraped away.',
     guidance:
-      'Add or remove fragments. Fit both pieces of evidence inside the ten-token context window.',
+      'Choose the fragments for the judge. Their token costs are etched beside their names.',
     tools: [
       'Flood report · 4 tokens',
       'Royal genealogy · 7 tokens',
@@ -123,14 +122,14 @@ export const encounterBoards: Record<number, Board> = {
     inspect: (d) => 'Tokens carved: ' + d.reduce((sum, i) => sum + [4, 7, 6, 3][i], 0) + ' / 10',
     target: [0, 2],
     commit: 'Read the bound scroll',
-    miss: 'The ruling needs the flood report and the flood law. Count the tokens and leave unrelated fragments outside the window.',
+    miss: 'Count your tokens, then read what you kept. Can the judge establish both the water level and the applicable rule?',
   },
   58: {
     title: 'Thread the chain of evidence',
     scene:
-      'The Archivist demands the law for East Marsh ferry. Its current charter says flood exceptions are listed in the East Marsh annex.',
+      'The East Marsh charter sends the reader to an annex for flood exceptions. Behind the Archivist stand two shelves of law, and one belongs to West Marsh.',
     guidance:
-      'Trace the citation in order. Select the governing charter first and its current annex second. Select a tablet again to remove it.',
+      'Build a two-tablet trail from the governing charter to the annex it cites. Lift out a tablet by choosing it again.',
     tools: [
       'West Marsh charter',
       'East Marsh annex · current',
@@ -153,14 +152,14 @@ export const encounterBoards: Record<number, Board> = {
         .join(' → ') || 'empty'),
     target: [2, 1],
     commit: 'Present the citation trail',
-    miss: 'Start in the correct jurisdiction. Follow the current charter’s reference to the current annex.',
+    miss: 'Check the village and the date on each tablet. The judge needs a current trail all the way to the exception.',
   },
   73: {
     title: 'Raise the iron furnaces',
     scene:
-      'Twenty-four petitions arrive each second. Each furnace serves ten. The Warden demands the smallest fleet that keeps the queue from growing.',
+      'Twenty-four petitions a second, ten per furnace. The Iron Warden will supply enough fuel to keep up and no more.',
     guidance:
-      'Light or bank a furnace, read the queue forecast, then bind the smallest sufficient fleet.',
+      'Light or bank one furnace at a time. Watch the queue forecast and choose the smallest fleet that keeps up.',
     tools: ['Light one furnace', 'Bank one furnace'],
     press: (d, i) => [Math.max(1, Math.min(5, (d[0] ?? 1) + (i === 0 ? 1 : -1)))],
     inspect: (d) => {
@@ -172,14 +171,14 @@ export const encounterBoards: Record<number, Board> = {
     validDraft: (d) => d.length <= 1 && d.every((v) => v >= 1 && v <= 5),
     target: [3],
     commit: 'Bind this fleet',
-    miss: 'Two furnaces fall four petitions per second behind. Each extra furnace costs fuel, so use the first fleet that covers the arrival rate.',
+    miss: 'Compare arrivals with total capacity. A fleet can cost too much fuel even when the queue is empty.',
   },
   88: {
     title: 'Balance the cinder scales',
     scene:
-      'The Judge charges five embers for each missed curse and one for each false alarm. Choose the bell threshold with the lowest total cost.',
+      'The Cinder Judge lays five embers on one pan for a missed curse and one on the other for a false alarm. You may set the bell once.',
     guidance:
-      'Try each threshold against the same crossings. Multiply misses by five, then add false alarms.',
+      'Try all three settings on the same travelers. Count the embers each would cost the tribunal.',
     tools: ['Lower the threshold', 'Set the middle threshold', 'Raise the threshold'],
     press: pick,
     inspect: (d) =>
@@ -190,14 +189,14 @@ export const encounterBoards: Record<number, Board> = {
       ]),
     target: [1],
     commit: 'Pass sentence on the bell',
-    miss: 'Compare the three costs in embers: fourteen, eight and fifteen. A missed curse costs five.',
+    miss: 'Price every missed curse at five embers and every false alarm at one. Compare the sums across the three settings.',
   },
   103: {
     title: 'Carve the glass ward',
     scene:
-      'The Sentinel sends a scribe to read its own ledger. Choose the narrowest grant that lets the errand succeed.',
+      'The Glass Sentinel holds out a ring of keys. The scribe has been sent to read its own ledger. That is the whole errand.',
     guidance:
-      'Toggle permissions and inspect which doors open. The scribe must read its own ledger and leave every other door barred.',
+      'Try the keys and check the doors. Find the smallest grant that gets the scribe to its page.',
     tools: ['Read own ledger', 'Write own ledger', 'Read another guild’s ledger'],
     press: equip,
     inspect: (d) =>
@@ -206,7 +205,7 @@ export const encounterBoards: Record<number, Board> = {
         .join(' · '),
     target: [0],
     commit: 'Entrust the ward to the scribe',
-    miss: 'Check the errand as well as the boundary. Only the scribe’s own reading room should open.',
+    miss: 'Can the scribe reach its own reading room? Check whether your keys would also let it write or enter the other vault.',
   },
 };
 
@@ -230,6 +229,7 @@ export function boardFrame(
   if (!valid) throw new BadRequestException('Invalid board move.');
   if (committed && JSON.stringify(draft) === JSON.stringify(board.target)) {
     return {
+      progress: 'Stage 2 of 2 · Apply what you found',
       phase: 1,
       title: 'Final judgment',
       lines: [trial.scene],
@@ -238,6 +238,7 @@ export function boardFrame(
     };
   }
   return {
+    progress: 'Stage 1 of 2 · Inspect the evidence',
     phase: 0,
     title: board.title,
     guidance: board.guidance,
@@ -250,7 +251,7 @@ export function boardFrame(
         active: board.validDraft ? undefined : draft.includes(i),
         moves: board.press(draft, i),
       })),
-      { label: board.commit, moves: [...draft, seal] },
+      { label: board.commit, control: 'confirm', moves: [...draft, seal] },
     ],
   };
 }

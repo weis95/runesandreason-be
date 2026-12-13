@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -17,6 +18,8 @@ import { z } from 'zod';
 import { env } from '../config/env.config.js';
 import { CourseStore } from './course.store.js';
 
+import { encounter } from './encounters.js';
+import { advanced, retryHint, winningMoves } from './quests.js';
 import { WriteLimit } from './write-limit.js';
 
 const derive = promisify(scrypt);
@@ -128,6 +131,36 @@ export class AdminController {
         .get(this.sessionDigest(token), Date.now())
     )
       throw new UnauthorizedException('Unlock the owner console to continue.');
+  }
+
+  @Header('Cache-Control', 'private, no-store')
+  @Post('preview')
+  preview(@Headers('cookie') cookie: string, @Body() body: unknown) {
+    this.requireOwner(cookie);
+    const input = z
+      .object({
+        id: z
+          .number()
+          .int()
+          .min(0)
+          .max(winningMoves.length - 1),
+        action: z.enum(['open', 'play', 'answer']),
+        moves: z.array(z.number().int().min(0).max(6)).max(8),
+      })
+      .safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    const { id, action, moves } = input.data;
+    const lesson = advanced[id];
+    if (action === 'answer') {
+      const correct = JSON.stringify(moves) === JSON.stringify(winningMoves[id]);
+      return { correct, message: correct ? lesson?.lesson : retryHint(id) };
+    }
+    if (!lesson) return {};
+    return {
+      evidence: lesson.evidence,
+      instruction: lesson.instruction,
+      encounter: encounter(id, action === 'open' ? [] : moves),
+    };
   }
 
   @Header('Cache-Control', 'private, no-store')

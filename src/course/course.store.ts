@@ -27,6 +27,7 @@ export const deathsSchema = z.record(
 
 export interface Learner {
   id: string;
+  email: string;
   name: string;
   hash: string;
   salt: string;
@@ -47,14 +48,23 @@ export class CourseStore {
       CREATE TABLE IF NOT EXISTS recovery(learner TEXT PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER);
       CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,learner TEXT,expires INTEGER);
       CREATE TABLE IF NOT EXISTS progress(learner TEXT,quest INTEGER,completed_at TEXT,PRIMARY KEY(learner,quest));
+      CREATE TABLE IF NOT EXISTS guild_invoice_emails(invoice TEXT PRIMARY KEY, recipient TEXT, number TEXT, pdf TEXT,
+        retry_at INTEGER DEFAULT 0, sent_at INTEGER);
+      CREATE TABLE IF NOT EXISTS guild_welcomes(learner TEXT PRIMARY KEY, retry_at INTEGER DEFAULT 0, sent_at INTEGER);
+      CREATE TRIGGER IF NOT EXISTS queue_guild_welcome AFTER UPDATE OF paid ON learners
+        WHEN OLD.paid=0 AND NEW.paid=1 BEGIN
+          INSERT OR IGNORE INTO guild_welcomes(learner) VALUES(NEW.id);
+        END;
+      CREATE TABLE IF NOT EXISTS completion_emails(learner TEXT PRIMARY KEY, retry_at INTEGER DEFAULT 0, sent_at INTEGER);
       CREATE TABLE IF NOT EXISTS quest_deaths(learner TEXT,quest INTEGER,event TEXT,died_at INTEGER,PRIMARY KEY(learner,event));
       CREATE TABLE IF NOT EXISTS login_events(id INTEGER PRIMARY KEY,learner TEXT NOT NULL,occurred_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS visitor_events(id TEXT PRIMARY KEY,visitor TEXT NOT NULL,page TEXT NOT NULL,occurred_at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS visitor_events_date ON visitor_events(occurred_at);
       CREATE TABLE IF NOT EXISTS bug_reports(id TEXT PRIMARY KEY,message TEXT NOT NULL,email TEXT,created_at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS login_events_learner_date ON login_events(learner,occurred_at);
-      CREATE TABLE IF NOT EXISTS captcha_tokens(digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
-      CREATE INDEX IF NOT EXISTS captcha_token_expiry ON captcha_tokens(expires);
+      DROP TABLE IF EXISTS captcha_tokens;
+      CREATE TABLE IF NOT EXISTS raven_riddles(id TEXT PRIMARY KEY, answer INTEGER NOT NULL, expires INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS raven_riddle_expiry ON raven_riddles(expires);
       CREATE TABLE IF NOT EXISTS owner_codes(slot INTEGER PRIMARY KEY,step INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS admin_sessions(token TEXT PRIMARY KEY,expires INTEGER NOT NULL);`);
     if (
@@ -80,7 +90,7 @@ export class CourseStore {
       .exec(`DELETE FROM visitor_events WHERE occurred_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days');
       DELETE FROM login_events WHERE occurred_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days');
       DELETE FROM bug_reports WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-180 days');`);
-    this.db.prepare('DELETE FROM captcha_tokens WHERE expires<=?').run(Date.now());
+    this.db.prepare('DELETE FROM raven_riddles WHERE expires<=?').run(Date.now());
     this.db.prepare('DELETE FROM admin_sessions WHERE expires<=?').run(Date.now());
   }
   onModuleDestroy() {
@@ -222,10 +232,19 @@ export class CourseStore {
   private complete(user: Learner, id: number, completedAt: string | null, graded = false) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      this.db
+      const inserted = this.db
         .prepare('INSERT OR IGNORE INTO progress(learner,quest,completed_at) VALUES(?,?,?)')
         .run(user.id, id, completedAt);
       if (id === 5 && graded) this.issueSeal(user.id);
+      if (inserted.changes) {
+        this.db
+          .prepare(
+            `INSERT OR IGNORE INTO completion_emails(learner)
+          SELECT learner FROM progress WHERE learner=? AND quest BETWEEN 0 AND ?
+          GROUP BY learner HAVING COUNT(*)=?`,
+          )
+          .run(user.id, prerequisites.length - 1, prerequisites.length);
+      }
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');

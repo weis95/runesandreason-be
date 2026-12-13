@@ -4,12 +4,14 @@ import { encounter } from './encounters.js';
 import { advanced, freeIds, guestMarkers, prerequisites, winningMoves } from './quests.js';
 
 describe('learning encounters', () => {
-  it.each([3, 4, 7, 5])('explains the AI task and controls for quest %i', (id) => {
-    expect(advanced[id].instruction).toContain('AI');
-    expect(advanced[id].instruction).toContain('Click');
-    expect(advanced[id].lesson).toContain('AI');
-    expect(encounter(id).guidance).toContain('AI');
-    expect(encounter(id).guidance).toMatch(/[Cc]lick/);
+  it.each([
+    [3, /two current tablets/i, /filter/i],
+    [4, /three travelers/i, /candle/i],
+    [7, /test every door/i, /key/i],
+    [5, /five cases/i, /decision/i],
+  ] as const)('explains the task and controls for quest %i', (id, task, control) => {
+    expect(advanced[id].instruction).toMatch(task);
+    expect(encounter(id).guidance).toMatch(control);
     expect(encounter(id).guidance).not.toMatch(/\[[\d, ]+\]/);
   });
 
@@ -52,8 +54,8 @@ describe('learning encounters', () => {
         },
         { label: 'Use these two tablets', moves, submit: true },
       ]);
-      expect(frame.guidance).toContain('Nothing needs dragging');
-      expect(frame.guidance).toContain('labels show the current setting');
+      expect(frame.guidance).toContain('Filter');
+      expect(frame.guidance).toContain('Rank');
     },
   );
 
@@ -63,25 +65,29 @@ describe('learning encounters', () => {
     for (const i of winningMoves[4]) frame = encounter(4, frame.actions[i].moves);
     expect(frame.title).toContain('0 remaining');
     expect(frame.lines).toEqual([
-      expect.stringContaining('Failure on a rare crossing'),
-      expect.stringContaining('Correct refusal on a damaged input'),
-      expect.stringContaining('Failure to abstain'),
+      expect.stringContaining('ward admitted her'),
+      expect.stringContaining('held the traveler'),
+      expect.stringContaining('should go to a keeper'),
     ]);
     expect(frame.actions.slice(0, 4).every((action) => action.disabled)).toBe(true);
     expect(frame.actions[4]).toMatchObject({ disabled: false, moves: winningMoves[4] });
     const missed = encounter(4, [0, 1, 2]);
-    expect(missed.lines?.[2]).toContain('already covered by nineteen trials');
+    expect(missed.lines?.[2]).toContain('Nineteen dry trials already covered');
     expect(missed.actions[4].moves).not.toEqual(winningMoves[4]);
-    expect(missed.actions[5]).toEqual({ label: 'Rewind the vigil', moves: [] });
+    expect(missed.actions[5]).toEqual({ label: 'Rewind the vigil', control: 'utility', moves: [] });
     expect(encounter(4, missed.actions[5].moves)).toEqual(encounter(4));
-    expect(frame.guidance).toContain('tests, not toggles');
+    expect(frame.guidance).toContain('spend a candle');
   });
 
   it('toggles least-privilege keys, tests all permissions, and submits without the test marker', () => {
     let frame = encounter(7);
     expect(frame.actions[5]).toMatchObject({ disabled: true, submit: true, moves: [] });
     for (const i of winningMoves[7]) frame = encounter(7, frame.actions[i].moves);
-    expect(frame.actions[4]).toEqual({ label: 'Test the four doors', moves: [0, 2, 4] });
+    expect(frame.actions[4]).toEqual({
+      label: 'Test the four doors',
+      control: 'utility',
+      moves: [0, 2, 4],
+    });
     frame = encounter(7, frame.actions[4].moves);
     expect(frame.lines).toEqual([
       'Read tide table · opens',
@@ -96,7 +102,7 @@ describe('learning encounters', () => {
       moves: winningMoves[7],
     });
     expect(frame.guidance).toContain('Changing any key clears the test');
-    expect(frame.guidance).toContain('Reset removes all keys and test results');
+    expect(frame.guidance).not.toContain('Reset');
   });
 
   it('requires a new door test after an excessive grant or a removed key', () => {
@@ -117,7 +123,7 @@ describe('learning encounters', () => {
     const accepted = winningMoves[5].slice(0, phase);
     const frame = encounter(5, accepted);
     expect(frame.phase).toBe(phase);
-    expect(frame.guidance).toMatch(/[Cc]lick/);
+    expect(frame.guidance?.length).toBeGreaterThan(20);
     expect(frame.guidance).not.toContain(frame.actions[winningMoves[5][phase]].label);
     expect(frame.actions.every((action) => action.submit === (phase === 4))).toBe(true);
     const correct = frame.actions[winningMoves[5][phase]];
@@ -126,12 +132,18 @@ describe('learning encounters', () => {
     const retry = encounter(5, wrong.moves);
     expect(retry.phase).toBe(phase);
     expect(retry.actions).toEqual(frame.actions);
-    expect(retry.message).toMatch(/AI|Evaluation failed/);
+    expect(retry.message).toMatch(
+      [/law the bell broke/, /verdict/, /no verified mark/, /verifies the hound/, /unverified/][
+        phase
+      ],
+    );
     expect(retry.guidance).toBe(frame.guidance);
     if (phase < 4) {
       const next = encounter(5, correct.moves);
       expect(next.phase).toBe(phase + 1);
-      expect(next.message).toMatch(/retrieval|evaluator|Evaluation passed/);
+      expect(next.message).toMatch(
+        [/retrieved law/, /evaluator/, /no verified mark/, /verification/][phase],
+      );
     } else {
       expect(correct.submit).toBe(true);
       expect(() => encounter(5, correct.moves)).toThrow('This encounter is complete.');
@@ -139,12 +151,12 @@ describe('learning encounters', () => {
   });
 
   it('shows the actual AI trace and evaluation mismatch rather than only fantasy effects', () => {
-    expect(encounter(5).lines?.[0]).toContain('Actual AI verdict: “Admit.”');
-    expect(encounter(5).lines?.[0]).toContain('Expected verdict under the law: “Hold.”');
-    expect(encounter(5, [1]).lines?.[0]).toContain('Keyword evaluation: pass');
-    expect(encounter(5, [1, 2]).message).toContain('now fails despite containing the keyword');
+    expect(encounter(5).lines?.[0]).toContain('the bell said “Admit.”');
+    expect(encounter(5).lines?.[0]).toContain('Hold every unmarked shade');
+    expect(encounter(5, [1]).lines?.[0]).toContain('full marks');
+    expect(encounter(5, [1, 2]).message).toContain('old keyword test gave it a pass');
     expect(encounter(5, [1, 2, 0]).message).toContain('no verified mark');
-    expect(encounter(5, [1, 2, 0, 1]).message).toContain('register verifies the hound');
+    expect(encounter(5, [1, 2, 0, 1]).message).toContain('verification in the register');
   });
 
   it('rejects unknown encounters with the existing exception', () => {
@@ -163,7 +175,8 @@ describe('learning encounters', () => {
         lines: canonical.lines,
         guidance: canonical.guidance,
       });
-      if (stage) expect(frame.title).toContain('Trial ' + (stage + 1) + ' of 5');
+      expect(frame.title).toBe(canonical.title);
+      expect(frame.progress).toBe('Judgment ' + (stage + 1) + ' of 5');
       const action = frame.actions[correct[stage]];
       expect(action).toMatchObject({ moves: correct.slice(0, stage + 1), submit: stage === 4 });
       const wrong = frame.actions.find((_, i) => i !== correct[stage])!;
@@ -180,7 +193,7 @@ describe('learning encounters', () => {
       order: [0, 1, 2, 3, 4],
       failed: false,
     });
-    expect(encounter(5, [], order).title).toBe('Seal of passage · Shade 3 of 3 · Trial 1 of 5');
+    expect(encounter(5, [], order).title).toBe('The Prior at the gate');
     const sparse = [0, 1, 2, 3];
     sparse.length = 5;
     expect(() => encounter(5, [], sparse)).toThrow('Boss order');
@@ -247,4 +260,38 @@ describe('guild boss battles', () => {
     ).toHaveLength(1);
     expect(encounter(id)).toMatchObject({ phase: 0, title });
   });
+});
+
+it('includes a distinct debrief for every server-delivered quest and identifies the current step of a sequence', () => {
+  const localGames = [0, 1, 2, 6];
+  const lessons = winningMoves.flatMap((_, id) =>
+    localGames.includes(id) ? [] : [advanced[id].lesson],
+  );
+  expect(winningMoves).toHaveLength(104);
+  expect(new Set(lessons).size).toBe(100);
+  expect(lessons.every((lesson) => lesson.trim().length > 45)).toBe(true);
+  let frame = encounter(16);
+  for (const [i, move] of winningMoves[16].entries()) {
+    expect(frame.progress).toBe('Choose step ' + (i + 1) + ' of 3');
+    frame = encounter(16, frame.actions[move].moves);
+    expect(frame.lines).toHaveLength(i + 1);
+  }
+  expect(frame.progress).toMatch(/Ready to submit/);
+});
+
+it('keeps a threshold draft editable, enables submission after two picks and clears without grading', () => {
+  const initial = encounter(76);
+  expect(initial.actions.at(-1)).toMatchObject({ submit: true, disabled: true });
+  const one = encounter(76, initial.actions[1].moves);
+  expect(one.actions.at(-1)).toMatchObject({ disabled: true });
+  const clear = one.actions.find((action) => action.control === 'utility')!;
+  expect(encounter(76, clear.moves)).toEqual(initial);
+  const two = encounter(76, one.actions[0].moves);
+  expect(two.actions.at(-1)).toMatchObject({
+    submit: true,
+    disabled: false,
+    moves: winningMoves[76],
+  });
+  expect(two.actions[2].disabled).toBe(true);
+  expect(encounter(76, two.actions[0].moves)).toEqual(one);
 });

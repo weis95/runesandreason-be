@@ -34,7 +34,12 @@ describe('owner console access', () => {
   it('stores bug report email only when the reporter supplies one', () => {
     store = new CourseStore(':memory:');
     const analytics = new AnalyticsController(store);
-    analytics.report({ message: 'A quest marker overlaps another rune.' }, 'local');
+    const { id } = analytics.riddle('local');
+    const proof = store.db.prepare('SELECT answer FROM raven_riddles WHERE id=?').get(id)!;
+    analytics.report(
+      { message: 'A quest marker overlaps another rune.', riddle: id, answer: proof.answer },
+      'local',
+    );
     expect(store.db.prepare('SELECT message,email FROM bug_reports').get()).toEqual({
       message: 'A quest marker overlaps another rune.',
       email: null,
