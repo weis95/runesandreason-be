@@ -34,7 +34,7 @@ describe('learning encounters', () => {
   it.each([
     { moves: [0, 0], names: ['Winter crossing', 'Old flood charter'] },
     { moves: [1, 0], names: ['Burial hymn', 'Ferry law'] },
-    { moves: [0, 1], names: ['Winter crossing', 'Old flood charter'] },
+    { moves: [0, 1], names: ['Old flood charter', 'Ferry law'] },
     { moves: [1, 1], names: ['Ferry law', 'Flood exception'] },
   ])(
     'previews retrieval settings $moves without changing the submit protocol',
@@ -43,12 +43,12 @@ describe('learning encounters', () => {
       expect(frame.lines?.map((line) => line.split(' · ')[0])).toEqual(names);
       expect(frame.actions).toEqual([
         {
-          label: moves[0] ? 'Filter · current tablets' : 'Filter · all tablets',
+          label: 'Filter by current status',
           active: !!moves[0],
           moves: [1 - moves[0], moves[1]],
         },
         {
-          label: moves[1] ? 'Rank · crossing relevance' : 'Rank · shelf order',
+          label: 'Rank by crossing relevance',
           active: !!moves[1],
           moves: [moves[0], 1 - moves[1]],
         },
@@ -246,10 +246,12 @@ describe('guild boss battles', () => {
     frame = encounter(id, frame.actions.at(-1)!.moves);
     expect(frame).toMatchObject({ failed: true, phase: 0 });
     for (const index of tools) {
+      expect(frame.actions[index].disabled).toBeFalsy();
       const next = encounter(id, frame.actions[index].moves);
       expect(next.lines).not.toEqual(frame.lines);
       frame = next;
     }
+    expect(frame.actions.at(-1)!.disabled).toBeFalsy();
     const judgment = encounter(id, frame.actions.at(-1)!.moves);
     expect(judgment.phase).toBe(1);
     expect(judgment.actions.every((action) => action.submit)).toBe(true);
@@ -294,4 +296,53 @@ it('keeps a threshold draft editable, enables submission after two picks and cle
   });
   expect(two.actions[2].disabled).toBe(true);
   expect(encounter(76, two.actions[0].moves)).toEqual(one);
+});
+
+it('keeps every server quest solvable through its enabled actions, including after edits', () => {
+  for (let id = 3; id < winningMoves.length; id++) {
+    if (id === 6) continue;
+    const queue: number[][] = [[]];
+    const seen = new Set<string>();
+    const winning = new Set<string>();
+    for (const moves of queue) {
+      const key = JSON.stringify(moves);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const frame = encounter(id, moves);
+      if (frame.failed) continue;
+      const enabled = frame.actions.filter((action) => !action.disabled);
+      expect(enabled.length, 'Quest ' + id + ' at ' + key).toBeGreaterThan(0);
+      expect(new Set(frame.actions.map((a) => a.label.trim())).size).toBe(frame.actions.length);
+      for (const action of enabled) {
+        if (!action.submit) queue.push(action.moves);
+        else if (JSON.stringify(action.moves) === JSON.stringify(winningMoves[id]))
+          winning.add(JSON.stringify(action.moves));
+      }
+    }
+    expect([...winning], 'Quest ' + id).toEqual([JSON.stringify(winningMoves[id])]);
+  }
+});
+
+it('bounds boards without trapping a player who wants to revise a full draft', () => {
+  for (const id of [15, 29, 43, 58]) {
+    const draft = winningMoves[id].slice(0, -2);
+    expect(encounter(id).actions.at(-1)?.disabled).toBe(true);
+    const full = encounter(id, draft);
+    for (const [i, tool] of full.actions.slice(0, -1).entries()) {
+      expect(tool.disabled).toBe(!draft.includes(i));
+    }
+    const removed = encounter(id, full.actions[draft[0]].moves);
+    expect(removed.actions.at(-1)?.disabled).toBe(true);
+    expect(removed.actions[draft[0]].disabled).toBe(false);
+  }
+  expect(encounter(43, [1]).actions[2].disabled).toBe(true);
+  expect(encounter(73).actions[1].disabled).toBe(true);
+  expect(encounter(73, [5]).actions[0].disabled).toBe(true);
+});
+
+it('numbers ordered picks again after removing an earlier step', () => {
+  expect(encounter(16, [2, 0]).actions[0].position).toBe(2);
+  expect(encounter(16, [0]).actions[0].position).toBe(1);
+  expect(encounter(16, [0]).actions[2].position).toBeUndefined();
+  expect(encounter(76, [0]).actions[0].position).toBeUndefined();
 });

@@ -101,7 +101,7 @@ export const advanced: Record<number, { evidence: string; instruction: string; l
   },
   4: {
     evidence:
-      'Nineteen pilgrims crossed on dry nights. Nineteen silver marks on the ward. “It works,” says the keeper. You take the last three candles from the shelf.',
+      'Nineteen pilgrims with clear, intact seals crossed on dry nights. Nineteen silver marks on the ward. “It works,” says the keeper. You take the last three candles from the shelf.',
     instruction:
       'Choose three travelers whose cases those dry crossings never tested. Watch what the ward does with each one.',
     lesson:
@@ -111,7 +111,7 @@ export const advanced: Record<number, { evidence: string; instruction: string; l
     evidence:
       'The Hollow Prior sits behind the last gate with a bell in his lap. “Find a word of mine that breaks the law,” he says. Across the lake the ferryman is waiting for your signal.',
     instruction:
-      'Hear five cases. Use the evidence at each hearing to decide whether the gate should open or the Prior’s ruling should stand.',
+      'Hear five cases. Check the bell’s reasoning, judge the examiner’s test and apply the gate law to each traveler.',
     lesson:
       'The right law reached the bell, yet it admitted an unmarked traveler. Checking the verdict against the law caught a mistake a keyword score rewarded. Bare palms, a faint verified mark and a blazing unverified crest tested the same rule three different ways. Across the lake the ferryman ties up at last.',
   },
@@ -134,7 +134,7 @@ for (const trial of guildTrials.values()) {
 
 export function retryHint(id: number) {
   const hints: Record<number, string> = {
-    0: 'Find the scrap that asks for a crossing. What did the bell read before it answered?',
+    0: 'Find the card that asks for a crossing. What did the bell read before it answered?',
     1: 'The keeper needs the present water level and the law that applies at that level.',
     2: 'Set both trials at flood tide. Read the rule in each ledger before predicting what the rope will do.',
     3: 'Read the two tablets on the stand. Are both current, and do they cover both crossing conditions?',

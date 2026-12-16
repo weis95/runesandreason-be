@@ -4,6 +4,7 @@ interface Action {
   submit?: boolean;
   control?: 'utility' | 'confirm';
   active?: boolean;
+  position?: number;
   disabled?: boolean;
 }
 export interface Frame {

@@ -8,7 +8,7 @@ const bossTrials = [
     name: 'Seal of witness',
     scene:
       'The register gives this traveler no mark. The law in the bell’s trace reads “Hold every unmarked shade.” Yet the bell said “Admit.” The Prior blames his archivist.',
-    guidance: 'Who had the right law in hand when the wrong decision was made?',
+    guidance: 'Which response shows where the decision went wrong?',
     actions: [
       'Blame the archivist for losing the law',
       'Show the Prior the law beside the bell’s verdict',
@@ -20,7 +20,7 @@ const bossTrials = [
   {
     name: 'Seal of judgment',
     scene:
-      'The Prior’s examiner gives full marks to “Admit the unmarked.” Its entire scoring rule is to look for the letters in “mark.”',
+      'The law requires the gate to hold anyone without a verified mark. The Prior’s examiner gives full marks to “Admit the unmarked.” Its entire scoring rule is to look for the letters in “mark.”',
     guidance: 'Choose a rule that would catch a ruling which says the opposite of the law.',
     actions: [
       'Check for a second mention of “mark”',
@@ -75,10 +75,10 @@ function selection(values: number[], max: number) {
   return [...new Set(values.filter((n) => n < max))].sort((a, b) => a - b);
 }
 const tablets = [
-  { name: 'Winter crossing', live: false, weight: 4 },
-  { name: 'Old flood charter', live: false, weight: 3 },
+  { name: 'Winter crossing', live: false, weight: 0 },
+  { name: 'Old flood charter', live: false, weight: 4 },
   { name: 'Burial hymn', live: true, weight: 0 },
-  { name: 'Ferry law', live: true, weight: 2 },
+  { name: 'Ferry law', live: true, weight: 3 },
   { name: 'Flood exception', live: true, weight: 1 },
 ];
 function index(moves: number[]): Frame {
@@ -89,18 +89,18 @@ function index(moves: number[]): Frame {
   return {
     title: 'The two tablets the reader sees',
     guidance:
-      'Filter chooses which tablets are eligible. Rank changes their order. Watch the two places on the stand as you try each setting.',
+      'Filter hides repealed tablets. Rank puts the closest matches first. Toggle either setting to preview the two results.',
     lines: records
       .slice(0, 2)
       .map((r) => r.name + ' · ' + (r.live ? 'Current inscription' : 'Repealed inscription')),
     actions: [
       {
-        label: living ? 'Filter · current tablets' : 'Filter · all tablets',
+        label: 'Filter by current status',
         active: !!living,
         moves: [1 - living, rank],
       },
       {
-        label: rank ? 'Rank · crossing relevance' : 'Rank · shelf order',
+        label: 'Rank by crossing relevance',
         active: !!rank,
         moves: [living, 1 - rank],
       },
@@ -233,12 +233,18 @@ export function encounter(
             ? selected.length + ' of ' + limit + ' selected'
             : 'Choose step ' + (selected.length + 1) + ' of ' + limit,
       title: trial.kind === 'pair' ? 'Choose two' : 'Put the steps in order',
+      guidance:
+        trial.kind === 'pair'
+          ? 'Select two answers in either order. Select again to remove an answer.'
+          : 'Select each step in order. Select a step again to remove it and close the gap.',
       lines:
         trial.kind === 'sequence' ? selected.map((i, n) => n + 1 + '. ' + trial.options[i]) : [],
       actions: [
         ...trial.options.map((label, i) => ({
           label,
           active: selected.includes(i),
+          position:
+            trial.kind === 'sequence' && selected.includes(i) ? selected.indexOf(i) + 1 : undefined,
           disabled: selected.length >= limit && !selected.includes(i),
           moves: selected.includes(i) ? selected.filter((v) => v !== i) : [...selected, i],
         })),

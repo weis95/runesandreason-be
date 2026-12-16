@@ -9,11 +9,14 @@ interface Board {
   inspect: (draft: number[]) => string;
   press: (draft: number[], tool: number) => number[];
   target: number[];
+  slots?: number;
+  fits?: (draft: number[]) => boolean;
   validDraft?: (draft: number[]) => boolean;
   commit: string;
   miss: string;
 }
 
+const waxCost = (draft: number[]) => draft.reduce((sum, i) => sum + [4, 5, 6, 3][i], 0);
 const pick = (_: number[], tool: number) => [tool];
 const equip = (draft: number[], tool: number) =>
   draft.includes(tool) ? draft.filter((i) => i !== tool) : [...draft, tool].sort((a, b) => a - b);
@@ -26,7 +29,8 @@ export const encounterBoards: Record<number, Board> = {
     scene:
       'There are three manifests under the floorboard. “Storm crossing” and “Black water” both bear voyage seal VII. “Dawn ferry” bears VIII. One voyage is to stay sealed for the exam.',
     guidance:
-      'Set aside the dawn voyage for the test. Move the other voyage’s accounts into training by selecting their titles.',
+      'Select two reports for training. The remaining report becomes the test. Keep every account of the same voyage together. Select again to remove.',
+    slots: 2,
     tools: ['Storm crossing · VII', 'Dawn ferry · VIII', 'Black water · VII'],
     press: equip,
     inspect: (d) =>
@@ -42,13 +46,13 @@ export const encounterBoards: Record<number, Board> = {
     scene:
       '“Pass at dawn. Except in flood, when the ferry must wait.” One tablet holds the law. A witness reports a flood at dawn. The reader gets the witness and just one piece of the law, the one containing “Pass.”',
     guidance:
-      'Choose where to cut the law. Check what the reader will actually receive alongside the witness.',
+      'Select a cut to preview it. Send the shortest passage that preserves the full rule for this crossing.',
     tools: ['Cut after “Pass at dawn”', 'Cut after the flood exception'],
     press: pick,
     inspect: (d) =>
       selectReading(d, [
         'Retrieved law: Pass at dawn. / Witness: Flood at dawn.',
-        'Retrieved law: Pass at dawn, except in flood. / Witness: Flood at dawn.',
+        'Retrieved law: Pass at dawn. Except in flood, when the ferry must wait. / Witness: Flood at dawn.',
       ]),
     target: [1],
     commit: 'Send both passages',
@@ -57,15 +61,15 @@ export const encounterBoards: Record<number, Board> = {
   59: {
     title: 'The Last Lantern',
     scene:
-      'The ferryman waits nine seconds before the first word, then hears ten tokens a second. The healer is seen at once but hears only one token a second.',
+      'The ferryman queues for nine seconds before the first token, then hears ten tokens a second. The healer is seen at once but hears only one token a second.',
     guidance:
-      'Assign a spare worker to one petition. The other gets a faster decoder. Read both forecasts before lighting the lanterns.',
+      'Pick one petition for the spare worker. The other gets a faster decoder. Preview each assignment and choose the one that improves both delays.',
     tools: ['Spare worker for the ferry', 'Spare worker for the healer'],
     press: pick,
     inspect: (d) =>
       selectReading(d, [
         'Ferry queue: 9 → 1 seconds. Healer decoding: 1 → 4 tokens per second.',
-        'Ferry queue: still 9 seconds. Healer decoding: still 1 token per second.',
+        'Ferry queue: 9 seconds, unchanged. Healer decoding: 1 token per second, unchanged.',
       ]),
     target: [0],
     commit: 'Light the lanterns',
@@ -76,6 +80,7 @@ export const encounterBoards: Record<number, Board> = {
     scene:
       'The ferryman scratches RAVEN above the lock. The wheel has three slots. Its pieces read RA, V, EN and NE.',
     guidance: 'Spell the inscription from left to right. Select a piece again to lift it out.',
+    slots: 3,
     tools: ['NE', 'EN', 'RA', 'V'],
     press: (d, i) => (d.includes(i) ? d.filter((v) => v !== i) : [...d, i]),
     inspect: (d) =>
@@ -109,17 +114,19 @@ export const encounterBoards: Record<number, Board> = {
   43: {
     title: 'Bind the whisper scroll',
     scene:
-      'The Whisper Keeper gives you ten tokens of wax. The judge needs to know what happened at the ferry and which law applies. Anything past the edge will be scraped away.',
+      'The Whisper Keeper gives you ten tokens of wax. The judge needs to know what happened at the ferry and which law applies. The wax can hold up to two fragments.',
     guidance:
-      'Choose the fragments for the judge. Their token costs are etched beside their names.',
+      'Choose two fragments totaling at most ten tokens. Select again to remove a fragment and free up wax.',
+    slots: 2,
+    fits: (d) => waxCost(d) <= 10,
     tools: [
-      'Flood report · 4 tokens',
-      'Royal genealogy · 7 tokens',
+      'Today’s flood report · 4 tokens',
+      'Yesterday’s tide report · 5 tokens',
       'Flood law · 6 tokens',
-      'Bell hymn · 3 tokens',
+      'Ordinary fare chart · 3 tokens',
     ],
     press: equip,
-    inspect: (d) => 'Tokens carved: ' + d.reduce((sum, i) => sum + [4, 7, 6, 3][i], 0) + ' / 10',
+    inspect: (d) => 'Tokens carved: ' + waxCost(d) + ' / 10',
     target: [0, 2],
     commit: 'Read the bound scroll',
     miss: 'Count your tokens, then read what you kept. Can the judge establish both the water level and the applicable rule?',
@@ -130,6 +137,7 @@ export const encounterBoards: Record<number, Board> = {
       'The East Marsh charter sends the reader to an annex for flood exceptions. Behind the Archivist stand two shelves of law, and one belongs to West Marsh.',
     guidance:
       'Build a two-tablet trail from the governing charter to the annex it cites. Lift out a tablet by choosing it again.',
+    slots: 2,
     tools: [
       'West Marsh charter',
       'East Marsh annex · current',
@@ -159,8 +167,8 @@ export const encounterBoards: Record<number, Board> = {
     scene:
       'Twenty-four petitions a second, ten per furnace. The Iron Warden will supply enough fuel to keep up and no more.',
     guidance:
-      'Light or bank one furnace at a time. Watch the queue forecast and choose the smallest fleet that keeps up.',
-    tools: ['Light one furnace', 'Bank one furnace'],
+      'Adjust the number of lit furnaces from one to five. Choose the fewest that can keep up with incoming petitions.',
+    tools: ['Light one furnace', 'Put out one furnace'],
     press: (d, i) => [Math.max(1, Math.min(5, (d[0] ?? 1) + (i === 0 ? 1 : -1)))],
     inspect: (d) => {
       const n = d[0] ?? 1;
@@ -177,8 +185,7 @@ export const encounterBoards: Record<number, Board> = {
     title: 'Balance the cinder scales',
     scene:
       'The Cinder Judge lays five embers on one pan for a missed curse and one on the other for a false alarm. You may set the bell once.',
-    guidance:
-      'Try all three settings on the same travelers. Count the embers each would cost the tribunal.',
+    guidance: 'Preview each setting on the same travelers. Choose the lowest total cost in embers.',
     tools: ['Lower the threshold', 'Set the middle threshold', 'Raise the threshold'],
     press: pick,
     inspect: (d) =>
@@ -196,7 +203,7 @@ export const encounterBoards: Record<number, Board> = {
     scene:
       'The Glass Sentinel holds out a ring of keys. The scribe has been sent to read its own ledger. That is the whole errand.',
     guidance:
-      'Try the keys and check the doors. Find the smallest grant that gets the scribe to its page.',
+      'Select a key to grant or remove it. Check the doors and give the scribe only the access its errand needs.',
     tools: ['Read own ledger', 'Write own ledger', 'Read another guild’s ledger'],
     press: equip,
     inspect: (d) =>
@@ -221,6 +228,7 @@ export function boardFrame(
 ): Frame {
   const committed = moves.at(-1) === seal;
   const draft = committed ? moves.slice(0, -1) : moves;
+  const current = board.validDraft && !draft.length ? [1] : draft;
   const valid = board.validDraft
     ? board.validDraft(draft)
     : draft.every((v) => Number.isInteger(v) && v >= 0 && v < board.tools.length) &&
@@ -246,12 +254,29 @@ export function boardFrame(
     failed: committed,
     message: committed ? board.miss : undefined,
     actions: [
-      ...board.tools.map((label, i) => ({
-        label,
-        active: board.validDraft ? undefined : draft.includes(i),
-        moves: board.press(draft, i),
-      })),
-      { label: board.commit, control: 'confirm', moves: [...draft, seal] },
+      ...board.tools.map((label, i) => {
+        const next = board.press(current, i);
+        const unchanged =
+          current.length === next.length && current.every((value, j) => value === next[j]);
+        return {
+          label,
+          active: board.validDraft ? undefined : draft.includes(i),
+          disabled:
+            unchanged ||
+            (board.slots !== undefined && next.length > board.slots) ||
+            (board.fits !== undefined && !board.fits(next)),
+          moves: next,
+        };
+      }),
+      {
+        label: board.commit,
+        control: 'confirm',
+        disabled:
+          !current.length ||
+          (board.slots !== undefined && draft.length !== board.slots) ||
+          (board.fits !== undefined && !board.fits(draft)),
+        moves: [...current, seal],
+      },
     ],
   };
 }
