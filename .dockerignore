@@ -1,0 +1,16 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!dist/
+!dist/**
+dist/**/*.spec.*
+dist/**/*.map
+dist/**/*.d.ts
+dist/**/*.tsbuildinfo
+!scripts/admin-setup.mjs
+!scripts/migrate.mjs
+!src/config/env.ts
+!src/course/owner-setup.ts
+!src/database/database.ts
+!src/database/migrations/*.sql

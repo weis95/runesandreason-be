@@ -5,12 +5,13 @@ import type { App } from 'supertest/types.js';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { CourseStore } from '../src/course/course.store.js';
+import { testStore } from './database.js';
 
 let app: INestApplication<App>;
 beforeEach(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CourseStore)
-    .useFactory({ factory: () => new CourseStore(':memory:') })
+    .useFactory({ factory: testStore })
     .compile();
   app = module.createNestApplication();
   await app.init();
@@ -61,10 +62,9 @@ it('refuses an expired seal', async () => {
   const client = request(app.getHttpServer());
   const response = await client.get('/course/feedback/riddle').expect(200);
   const body = response.body as { id: string };
-  app
+  await app
     .get(CourseStore)
-    .db.prepare('UPDATE raven_riddles SET expires=0,answer=4 WHERE id=?')
-    .run(body.id);
+    .db.run('UPDATE raven_riddles SET expires=0,answer=4 WHERE id=$1', body.id);
   await client
     .post('/course/feedback')
     .send({ message: 'The ferry has no lantern.', riddle: body.id, answer: 4 })

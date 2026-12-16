@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { createHmac, randomUUID, scryptSync } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -8,10 +8,13 @@ import { AppModule } from '../src/app.module.js';
 import { env } from '../src/config/env.config.js';
 import { CourseStore } from '../src/course/course.store.js';
 import type { Frame } from '../src/course/encounter-frame.js';
+import { issueSetup } from '../src/course/owner-setup.js';
 import { SubmissionGuard } from '../src/security/submission.guard.js';
+import { testStore } from './database.js';
+import { testPasskey } from './passkey.js';
 
 const accountOf = (response: { body: unknown }) =>
-  (response.body as { account: ReturnType<CourseStore['view']> }).account;
+  (response.body as { account: Awaited<ReturnType<CourseStore['view']>> }).account;
 
 describe('rune-and-reason-be (e2e)', () => {
   let app: INestApplication<App>;
@@ -21,7 +24,7 @@ describe('rune-and-reason-be (e2e)', () => {
       .overrideProvider(SubmissionGuard)
       .useValue({ canActivate: () => true })
       .overrideProvider(CourseStore)
-      .useFactory({ factory: () => new CourseStore(':memory:') })
+      .useFactory({ factory: testStore })
       .compile();
     app = moduleRef.createNestApplication({ rawBody: true });
     await app.init();
@@ -31,83 +34,117 @@ describe('rune-and-reason-be (e2e)', () => {
     await app.close();
   });
 
-  it('requires both owner factors, returns scoped data and revokes the console session', async () => {
+  it('requires a verified owner passkey, returns scoped data and revokes the console session', async () => {
     const server = app.getHttpServer();
     const store = app.get(CourseStore);
-    const owner = 'owner@example.test';
-    const salt = '00'.repeat(16);
-    const password = randomUUID();
-    // Public RFC 6238 test seed, used only inside this isolated test.
-    const options = {
-      ADMIN_EMAIL: owner,
-      ADMIN_PASSWORD_SALT: salt,
-      ADMIN_PASSWORD_HASH: scryptSync(password, salt, 64).toString('hex'),
-      // cspell:disable-next-line
-      ADMIN_TOTP_SECRET: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+    const origin = new URL(env.SITE_URL).origin;
+    const client = request.agent(server).set('Origin', origin);
+    const authenticator = testPasskey(new URL(env.SITE_URL).origin);
+    const setup = await issueSetup(store.db);
+    const begin = (token?: string) => client.post('/course/admin/passkey').send({ setup: token });
+    const signIn = () => client.post('/course/admin/unlock');
+    const challenge = async (token?: string) => {
+      const result = await begin(token).expect(201);
+      return result.body as { id: string; options: { challenge: string } };
     };
-    const previous = { ...env };
-    Object.assign(env, options);
-    try {
-      const learner = store.create(
-        'test-access@example.test',
-        'Test learner',
-        'test-hash',
-        'test-salt',
+    const learner = await store.create(
+      'test-access@example.test',
+      'Test learner',
+      'test-hash',
+      'test-salt',
+    );
+    await client
+      .get('/course/admin/overview')
+      .set('Cookie', 'laerred_session=' + (await store.session(learner.id)))
+      .expect(401);
+    await request(server).post('/course/admin/passkey').send({ setup }).expect(403);
+    await request(server)
+      .post('/course/admin/passkey')
+      .set('Origin', 'https://other.example')
+      .send({ setup })
+      .expect(403);
+    await begin().expect(401);
+    await begin('0'.repeat(64)).expect(401);
+    const registration = await challenge(setup);
+    const enrolled = await signIn()
+      .send({
+        id: registration.id,
+        setup,
+        response: authenticator(registration.options.challenge, true),
+      })
+      .expect(201);
+    await expect(issueSetup(store.db)).rejects.toThrow('already registered');
+    await begin(setup).expect(401);
+    const login = await challenge();
+    const assertion = { id: login.id, response: authenticator(login.options.challenge) };
+    const result = await signIn().send(assertion).expect(201);
+    await signIn().send(assertion).expect(401);
+    await client
+      .get('/course/admin/overview')
+      .set('Cookie', enrolled.get('Set-Cookie')![0].split(';')[0])
+      .expect(401);
+    const [header] = result.get('Set-Cookie') ?? [];
+    expect(header).toContain('HttpOnly');
+    expect(header).toContain('SameSite=Strict');
+    expect(header).toContain('Path=/api/course/admin');
+    const cookie = header.split(';')[0];
+    const overview = () => client.get('/course/admin/overview').set('Cookie', cookie);
+    const preview = (credential: string) =>
+      client
+        .post('/course/admin/preview')
+        .set('Cookie', credential)
+        .send({ id: 103, action: 'open', moves: [] });
+    await preview('laerred_session=' + (await store.session(learner.id))).expect(401);
+    await preview(cookie)
+      .expect(201)
+      .expect((r) =>
+        expect((r.body as { encounter: Frame }).encounter.actions.length).toBeGreaterThan(0),
       );
-      await request(server)
-        .get('/course/admin/overview')
-        .set('Cookie', 'laerred_session=' + store.session(learner.id))
-        .expect(401);
-      const counter = Buffer.alloc(8);
-      counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-      const mac = createHmac('sha1', '12345678901234567890').update(counter).digest();
-      const code = String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
-      const signIn = () => request(server).post('/course/admin/unlock');
-      await signIn().send({ email: owner, password }).expect(401);
-      await signIn().send({ email: owner, password: 'incorrect', code }).expect(401);
-      const result = await signIn().send({ email: owner, password, code }).expect(201);
-      const [header] = result.get('Set-Cookie') ?? [];
-      expect(header).toContain('HttpOnly');
-      expect(header).toContain('SameSite=Strict');
-      expect(header).toContain('Path=/api/course/admin');
-      const cookie = header.split(';')[0];
-      const overview = () => request(server).get('/course/admin/overview').set('Cookie', cookie);
-      const preview = (credential: string) =>
-        request(server)
-          .post('/course/admin/preview')
-          .set('Cookie', credential)
-          .send({ id: 103, action: 'open', moves: [] });
-      await preview('laerred_session=' + store.session(learner.id)).expect(401);
-      await preview(cookie)
-        .expect(201)
-        .expect((r) =>
-          expect((r.body as { encounter: Frame }).encounter.actions.length).toBeGreaterThan(0),
+    await overview()
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store')
+      .expect((r) => {
+        const data = r.body as { users: { learners: { reference: string }[] } };
+        expect(data.users.learners.map((account) => account.reference)).toContain(
+          learner.id.slice(0, 13),
         );
-      await overview()
-        .expect(200)
-        .expect('Cache-Control', 'private, no-store')
-        .expect((r) => {
-          const data = r.body as { users: { learners: { reference: string }[] } };
-          expect(data.users.learners.map((account) => account.reference)).toContain(
-            learner.id.slice(0, 13),
-          );
-          expect(r.text).not.toContain('test-access@example.test');
-          expect(r.text).not.toContain('test-hash');
-        });
-      await signIn().send({ email: owner, password, code }).expect(401);
-      env.ADMIN_EMAIL = undefined;
-      await overview().expect(401);
-      env.ADMIN_EMAIL = owner;
-      const expires = Date.now() + 60000;
-      store.db.exec('UPDATE admin_sessions SET expires=0');
-      await preview(cookie).expect(401);
-      await overview().expect(401);
-      store.db.prepare('UPDATE admin_sessions SET expires=?').run(expires);
-      await request(server).post('/course/admin/lock').set('Cookie', cookie).expect(201);
-      await overview().expect(401);
-    } finally {
-      for (const key of Object.keys(options) as (keyof typeof options)[]) env[key] = previous[key];
-    }
+        expect(r.text).not.toContain('test-access@example.test');
+        expect(r.text).not.toContain('test-hash');
+      });
+    await request(server)
+      .get('/course/admin/overview')
+      .set('Cookie', cookie)
+      .set('Sec-Fetch-Site', 'cross-site')
+      .expect(403);
+    await request(server)
+      .post('/course/admin/lock')
+      .set('Cookie', cookie)
+      .set('Origin', 'null')
+      .expect(403);
+    const activity = () => client.post('/course/admin/activity').set('Cookie', cookie).send({});
+    const expires = Date.now() + 60000;
+    await activity().expect(201);
+    await store.db.exec('UPDATE admin_sessions SET idle_until=0');
+    await activity().expect(401);
+    await overview().expect(401);
+    await store.db.run('UPDATE admin_sessions SET idle_until=$1', expires);
+    await store.db.exec('UPDATE admin_sessions SET expires=0');
+    await preview(cookie).expect(401);
+    await overview().expect(401);
+    await store.db.run('UPDATE admin_sessions SET expires=$1', expires);
+    await client.post('/course/admin/lock').set('Cookie', cookie).expect(201);
+    await overview().expect(401);
+    const audit = (await store.db.all('SELECT event FROM owner_audit')).map((row) => row.event);
+    expect(audit).toEqual(
+      expect.arrayContaining([
+        'setup',
+        'origin_rejected',
+        'login_failed',
+        'registration',
+        'login',
+        'logout',
+      ]),
+    );
   });
 
   it('plays all guild boss controls through the API and saves only winning verdicts', async () => {
@@ -118,8 +155,8 @@ describe('rune-and-reason-be (e2e)', () => {
       .send({ email, name: 'Rune Keeper', password: 'example-password' })
       .expect(201);
     const store = app.get(CourseStore);
-    const owner = store.byEmail(email)!.id;
-    store.db.prepare('UPDATE learners SET paid=1 WHERE id=?').run(owner);
+    const owner = (await store.byEmail(email))!.id;
+    await store.db.run('UPDATE learners SET paid=1 WHERE id=$1', owner);
     for (const [id, tools, verdict] of [
       [28, [1], 1],
       [43, [2, 0], 0],
@@ -131,10 +168,10 @@ describe('rune-and-reason-be (e2e)', () => {
       const path = '/course/quest/' + id;
       await client.get(path).expect(403);
       for (const parent of [id - 2, id - 1])
-        store.db.prepare('INSERT INTO progress(learner,quest) VALUES(?,?)').run(owner, parent);
+        await store.db.run('INSERT INTO progress(learner,quest) VALUES($1,$2)', owner, parent);
       await client.get(path).expect(403);
       const gateway = [5, 1, 3, 0, 4, 7][(id - 28) / 15];
-      store.db.prepare('INSERT INTO progress(learner,quest) VALUES(?,?)').run(owner, gateway);
+      await store.db.run('INSERT INTO progress(learner,quest) VALUES($1,$2)', owner, gateway);
       const start = await client.get(path).expect(200);
       let frame = (start.body as { encounter: Frame }).encounter;
       for (const tool of tools) {
@@ -156,19 +193,19 @@ describe('rune-and-reason-be (e2e)', () => {
         .send({ moves: judgment.actions[1 - verdict].moves })
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ correct: false }));
-      expect(store.progress(owner)).not.toContain(id);
+      expect(await store.progress(owner)).not.toContain(id);
       await client
         .post(path)
         .send({ moves: judgment.actions[verdict].moves })
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ correct: true }));
-      expect(store.progress(owner)).toContain(id);
+      expect(await store.progress(owner)).toContain(id);
     }
   });
   it('fulfills a signed paid checkout with no browser return and handles duplicate delivery', async () => {
     const store = app.get(CourseStore);
-    const user = store.create('webhook@example.test', 'Tester', 'hash', 'salt');
-    store.db.prepare('UPDATE learners SET checkout=? WHERE id=?').run('session-1', user.id);
+    const user = await store.create('webhook@example.test', 'Tester', 'hash', 'salt');
+    await store.db.run('UPDATE learners SET checkout=$1 WHERE id=$2', 'session-1', user.id);
     const old = env.STRIPE_WEBHOOK_SECRET;
     env.STRIPE_WEBHOOK_SECRET = 'test-signing-key';
     try {
@@ -200,12 +237,16 @@ describe('rune-and-reason-be (e2e)', () => {
       expect((await deliver('paid', 'checkout.session.completed', 2900, false)).status).toBe(400);
       expect((await deliver('unpaid', 'checkout.session.completed', 2900)).status).toBe(201);
       expect((await deliver('paid', 'checkout.session.completed', 1200)).status).toBe(201);
-      expect(store.byId(user.id)?.paid).toBe(0);
+      expect((await store.byId(user.id))?.paid).toBe(0);
       for (let i = 0; i < 2; i++)
         expect(
           (await deliver('paid', 'checkout.session.async_payment_succeeded', 2900)).status,
         ).toBe(201);
+      expect(
+        await store.db.all('SELECT amount_cents FROM guild_payments WHERE learner=$1', user.id),
+      ).toEqual([{ amount_cents: 2900 }]);
       const invoice = {
+        status_transitions: { paid_at: 1750000000 },
         id: 'in_test',
         status: 'paid',
         number: 'TEST-001',
@@ -231,10 +272,13 @@ describe('rune-and-reason-be (e2e)', () => {
       await sendInvoice({ ...invoice, id: 'in_other', metadata: {} });
       await sendInvoice(invoice);
       await sendInvoice(invoice);
-      expect(store.db.prepare('SELECT invoice, recipient FROM guild_invoice_emails').all()).toEqual(
-        [{ invoice: 'in_test', recipient: user.email }],
-      );
-      expect(store.byId(user.id)?.paid).toBe(1);
+      expect(
+        await store.db.all('SELECT invoice_paid_at FROM guild_payments WHERE learner=$1', user.id),
+      ).toEqual([{ invoice_paid_at: new Date(1750000000000).toISOString() }]);
+      expect(await store.db.all('SELECT invoice, recipient FROM guild_invoice_emails')).toEqual([
+        { invoice: 'in_test', recipient: user.email },
+      ]);
+      expect((await store.byId(user.id))?.paid).toBe(1);
     } finally {
       env.STRIPE_WEBHOOK_SECRET = old;
     }
@@ -248,8 +292,8 @@ describe('rune-and-reason-be (e2e)', () => {
     };
     await client.post('/course/auth/register').send(profile).expect(201);
     const store = app.get(CourseStore);
-    const user = store.byEmail(profile.email)!;
-    store.db.prepare('UPDATE learners SET checkout=? WHERE id=?').run('session-return', user.id);
+    const user = (await store.byEmail(profile.email))!;
+    await store.db.run('UPDATE learners SET checkout=$1 WHERE id=$2', 'session-return', user.id);
     const previousKey = env.STRIPE_SECRET_KEY;
     env.STRIPE_SECRET_KEY = 'rk_test_example';
     const session = {
@@ -312,7 +356,7 @@ describe('rune-and-reason-be (e2e)', () => {
         .send({ email, name: 'Keeper', password: 'before-reset', answers: [1] })
         .expect(201);
       const store = app.get(CourseStore);
-      store.db.prepare('UPDATE learners SET paid=1 WHERE email=?').run(email);
+      await store.db.run('UPDATE learners SET paid=1 WHERE email=$1', email);
       const reset = () =>
         client.post('/course/recovery/reset').send({ token, password: 'after-reset' });
       await client.post('/course/recovery/request').send({ email }).expect(201);
@@ -322,9 +366,11 @@ describe('rune-and-reason-be (e2e)', () => {
         .send({ email: 'unknown-keeper@example.test' })
         .expect(201);
       expect(mail).toHaveBeenCalledTimes(1);
-      store.db
-        .prepare('UPDATE recovery SET expires=? WHERE learner=?')
-        .run(Date.now() + 1200000, store.byEmail(email)!.id);
+      await store.db.run(
+        'UPDATE recovery SET expires=$1 WHERE learner=$2',
+        Date.now() + 1200000,
+        (await store.byEmail(email))!.id,
+      );
       mail.mockResolvedValueOnce(Response.json({}, { status: 503 }));
       await client.post('/course/recovery/request').send({ email }).expect(503);
       // The message already in the learner’s inbox must still work.
@@ -338,9 +384,10 @@ describe('rune-and-reason-be (e2e)', () => {
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ account: { paid: true, completed: [0] } }));
       await client.post('/course/recovery/request').send({ email }).expect(201);
-      store.db
-        .prepare('UPDATE recovery SET expires=0 WHERE learner=?')
-        .run(store.byEmail(email)!.id);
+      await store.db.run(
+        'UPDATE recovery SET expires=0 WHERE learner=$1',
+        (await store.byEmail(email))!.id,
+      );
       await reset().expect(400);
     } finally {
       mail.mockRestore();
@@ -383,7 +430,7 @@ describe('rune-and-reason-be (e2e)', () => {
     env.STRIPE_PRICE_ID = 'price_example';
     env.STRIPE_SECRET_KEY = 'rk_test_example';
     const store = app.get(CourseStore);
-    const owner = store.byEmail(profile.email)!.id;
+    const owner = (await store.byEmail(profile.email))!.id;
     await request(app.getHttpServer()).post('/course/checkout').send({}).expect(401);
     await request(app.getHttpServer()).get('/course/quest/11').expect(404);
     await client.get('/course/quest/11').expect(403);
@@ -419,7 +466,7 @@ describe('rune-and-reason-be (e2e)', () => {
       );
       expect(params.get('customer_email')).toBe(profile.email);
       expect(params.get('line_items[0][price]')).toBe('price_example');
-      expect(store.byEmail(profile.email)?.checkout).toBe('checkout-example');
+      expect((await store.byEmail(profile.email))?.checkout).toBe('checkout-example');
       await client.post('/course/checkout').send({}).expect(201);
       expect(mock.mock.calls[1][1]?.method).toBe('GET');
       await client
@@ -669,7 +716,7 @@ describe('rune-and-reason-be (e2e)', () => {
           })
           .expect(400);
     }
-    expect(app.get(CourseStore).byEmail('journal-invalid@example.test')).toBeUndefined();
+    expect(await app.get(CourseStore).byEmail('journal-invalid@example.test')).toBeUndefined();
   });
   it('authenticates and deduplicates death reports, enforcing cooldown on GET, play, and answers', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -803,7 +850,7 @@ describe('rune-and-reason-be (e2e)', () => {
           })
           .expect(400);
     }
-    expect(app.get(CourseStore).byEmail('invalid-deaths@example.test')).toBeUndefined();
+    expect(await app.get(CourseStore).byEmail('invalid-deaths@example.test')).toBeUndefined();
   });
   it('supports shuffled boss play and full-sequence grading for guests and accounts', async () => {
     const guest = request(app.getHttpServer()),

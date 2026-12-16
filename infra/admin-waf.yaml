@@ -1,0 +1,96 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Rune and Reason owner rate limits for the regional API or the Amplify edge.
+Parameters:
+  Scope:
+    Type: String
+    Default: REGIONAL
+    AllowedValues: [REGIONAL, CLOUDFRONT]
+  LoadBalancerArn:
+    Type: String
+    Default: ''
+    Description: Optional regional Application Load Balancer ARN. Leave empty for manual association.
+  LoginRequestsPerMinute:
+    Type: Number
+    Default: 20
+    MinValue: 10
+  AdminRequestsPerMinute:
+    Type: Number
+    Default: 180
+    MinValue: 10
+Conditions:
+  AssociateLoadBalancer:
+    Fn::And:
+      - Fn::Equals: [{ Ref: Scope }, REGIONAL]
+      - Fn::Not:
+          - Fn::Equals: [{ Ref: LoadBalancerArn }, '']
+Resources:
+  OwnerWebAcl:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Scope: { Ref: Scope }
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        CloudWatchMetricsEnabled: true
+        MetricName: RuneOwnerRequests
+        SampledRequestsEnabled: false
+      Rules:
+        - Name: OwnerPasskeyLimit
+          Priority: 0
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: RuneOwnerPasskeyLimit
+            SampledRequestsEnabled: false
+          Statement:
+            RateBasedStatement:
+              AggregateKeyType: IP
+              EvaluationWindowSec: 60
+              Limit: { Ref: LoginRequestsPerMinute }
+              ScopeDownStatement:
+                RegexMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  RegexString: '^/(api/)?course/admin/(passkey|unlock)/?$'
+                  TextTransformations:
+                    - { Priority: 0, Type: URL_DECODE }
+                    - { Priority: 1, Type: NORMALIZE_PATH }
+                    - { Priority: 2, Type: LOWERCASE }
+        - Name: OwnerRequestLimit
+          Priority: 1
+          Action:
+            Block:
+              CustomResponse:
+                ResponseCode: 429
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: RuneOwnerRequestLimit
+            SampledRequestsEnabled: false
+          Statement:
+            RateBasedStatement:
+              AggregateKeyType: IP
+              EvaluationWindowSec: 60
+              Limit: { Ref: AdminRequestsPerMinute }
+              ScopeDownStatement:
+                RegexMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  RegexString: '^/((api/)?course/)?admin(/|$)'
+                  TextTransformations:
+                    - { Priority: 0, Type: URL_DECODE }
+                    - { Priority: 1, Type: NORMALIZE_PATH }
+                    - { Priority: 2, Type: LOWERCASE }
+  ApiAssociation:
+    Type: AWS::WAFv2::WebACLAssociation
+    Condition: AssociateLoadBalancer
+    Properties:
+      ResourceArn: { Ref: LoadBalancerArn }
+      WebACLArn:
+        Fn::GetAtt: [OwnerWebAcl, Arn]
+Outputs:
+  WebAclArn:
+    Value:
+      Fn::GetAtt: [OwnerWebAcl, Arn]

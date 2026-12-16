@@ -1,0 +1,75 @@
+existing = {
+  vpc = "vpc-REPLACE"
+  igw = "igw-REPLACE"
+  s3  = "vpce-REPLACE"
+  tables = {
+    public = "rtb-REPLACE"
+    api    = "rtb-REPLACE"
+    db     = "rtb-REPLACE"
+  }
+  subnets = {
+    public-a = "subnet-REPLACE"
+    public-b = "subnet-REPLACE"
+    api-a    = "subnet-REPLACE"
+    api-b    = "subnet-REPLACE"
+    db-a     = "subnet-REPLACE"
+    db-b     = "subnet-REPLACE"
+  }
+}
+
+# Uncomment after creating the security groups in the console.
+# security_groups = { alb = "sg-REPLACE", api = "sg-REPLACE", db = "sg-REPLACE", api_in = "sgr-REPLACE", api_out = "sgr-REPLACE" }
+
+# Enable when importing the existing Frankfurt database subnet group.
+# adopt_db_subnet_group = true
+
+# Requires both adoption settings above for an existing VPC.
+# manage_postgres = true
+
+# Import the manually created private API repository by name.
+# manage_api_repository = true
+
+# Enable alongside manage_api_repository to import the cleanup rule.
+# manage_api_retention = true
+
+# Import the ECS cluster and its capacity provider associations.
+# manage_ecs_cluster = true
+
+# Import both existing task execution roles.
+# manage_execution_roles = true
+# Import existing or create new inline policies after all dependencies are available.
+# enable_execution_permissions = true
+
+# Adopt the two existing CloudWatch log groups.
+# manage_execution_logs = true
+
+# Billable. For adoption set both after the API default route exists.
+# enable_api_nat = true
+# existing_api_nat = { allocation_id = "eipalloc-REPLACE", gateway_id = "nat-REPLACE" }
+
+# After DNS validation, supply both existing values to adopt the console setup.
+# api_certificate = {
+#   domain_name = "api.runeandreason.com"
+#   zone_id = "Z123456789"
+#   existing_arn = "arn:aws:acm:eu-central-1:REPLACE:certificate/REPLACE"
+#   existing_cname = "_REPLACE.api.runeandreason.com."
+# }
+
+# Import the existing IP target group.
+# api_target_group = { existing_arn = "arn:aws:elasticloadbalancing:eu-central-1:REPLACE:targetgroup/rune-prod-api-tg/REPLACE" }
+
+# Adopt the API load balancer after configuring security groups, certificate and target group.
+# api_load_balancer = {
+#   existing_arn = "arn:aws:elasticloadbalancing:eu-central-1:REPLACE:loadbalancer/app/rune-prod-alb/REPLACE"
+#   http_arn     = "arn:aws:elasticloadbalancing:eu-central-1:REPLACE:listener/app/rune-prod-alb/REPLACE/HTTP_ID"
+#   https_arn    = "arn:aws:elasticloadbalancing:eu-central-1:REPLACE:listener/app/rune-prod-alb/REPLACE/HTTPS_ID"
+# }
+
+# Adopt the API alias after configuring api_certificate and api_load_balancer.
+# api_dns_alias = "import"
+
+# Adopt the console service after enabling cluster, groups, target group and ALB.
+# api_service = {
+#   task_definition = "arn:aws:ecs:eu-central-1:REPLACE:task-definition/rune-prod-api:1"
+#   adopt           = true
+# }

@@ -1,0 +1,95 @@
+{
+  "family": "${prefix}-api",
+  "executionRoleArn": "${execution_role}",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "containerDefinitions": [
+    {
+      "name": "api",
+      "image": "${repository}:bootstrap",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 3001,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {
+          "name": "NODE_ENV",
+          "value": "production"
+        },
+        {
+          "name": "DATABASE_CA_FILE",
+          "value": "/app/rds.pem"
+        },
+        {
+          "name": "BE_PORT",
+          "value": "3001"
+        },
+        {
+          "name": "LOG_LEVEL",
+          "value": "log"
+        },
+        {
+          "name": "SITE_URL",
+          "value": "https://runeandreason.com"
+        },
+        {
+          "name": "CORS_ORIGINS",
+          "value": "https://runeandreason.com"
+        },
+        {
+          "name": "TRUSTED_PROXIES",
+          "value": "10.0.1.0/24,10.0.2.0/24"
+        },
+        {
+          "name": "RECOVERY_FROM",
+          "value": "support@runeandreason.com"
+        },
+        {
+          "name": "ADMIN_ALERT_EMAIL",
+          "value": "support@runeandreason.com"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "${database_secret}"
+        },
+        {
+          "name": "RESEND_API_KEY",
+          "valueFrom": "${api_secret}:RESEND_API_KEY::"
+        },
+        {
+          "name": "STRIPE_SECRET_KEY",
+          "valueFrom": "${api_secret}:STRIPE_SECRET_KEY::"
+        },
+        {
+          "name": "STRIPE_WEBHOOK_SECRET",
+          "valueFrom": "${api_secret}:STRIPE_WEBHOOK_SECRET::"
+        },
+        {
+          "name": "STRIPE_PRICE_ID",
+          "valueFrom": "${api_secret}:STRIPE_PRICE_ID::"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/${prefix}-api",
+          "awslogs-region": "${region}",
+          "awslogs-stream-prefix": "ecs"
+        }
+      }
+    }
+  ]
+}

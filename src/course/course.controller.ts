@@ -99,42 +99,55 @@ async function stripe(path: string, body?: URLSearchParams, key?: string) {
 @Controller('course')
 export class CourseController {
   constructor(private readonly store: CourseStore) {}
-  @Header('Cache-Control', 'private, no-store') @Get('me') me(@Headers('cookie') cookie: string) {
-    const user = this.store.learner(sessionToken(cookie));
+  @Header('Cache-Control', 'private, no-store') @Get('me') async me(
+    @Headers('cookie') cookie: string,
+  ) {
+    const user = await this.store.learner(sessionToken(cookie));
     return {
-      account: user ? this.store.view(user) : null,
+      account: user ? await this.store.view(user) : null,
       paymentPending: Boolean(user?.checkout && !user.paid),
     };
   }
   @Post('reconcile') async reconcile(@Headers('cookie') cookie: string) {
-    const user = this.store.require(sessionToken(cookie));
+    const user = await this.store.require(sessionToken(cookie));
     let pending = false;
     if (user.checkout && !user.paid) {
       const session = await stripe('/' + encodeURIComponent(user.checkout));
-      this.fulfill(session, user.id);
-      user.paid = this.store.byId(user.id)!.paid;
+      await this.fulfill(session, user.id);
+      user.paid = (await this.store.byId(user.id))!.paid;
       pending =
         !user.paid &&
         session.status !== 'expired' &&
-        !this.store.db.prepare('SELECT 1 FROM failed_checkouts WHERE session=?').get(session.id);
+        !(await this.store.db.get('SELECT 1 FROM failed_checkouts WHERE session=$1', session.id));
     }
-    return { account: this.store.view(user), paymentPending: pending };
+    return { account: await this.store.view(user), paymentPending: pending };
   }
-  private fulfill(session: z.infer<typeof checkoutSchema>, owner: string) {
+  private async fulfill(
+    session: z.infer<typeof checkoutSchema>,
+    owner: string,
+    eventTime?: number,
+  ) {
     if (
       session.payment_status === 'paid' &&
       session.client_reference_id === owner &&
       session.amount_total === 2900 &&
       session.currency === 'eur'
     ) {
-      this.store.db
-        .prepare('UPDATE learners SET paid=1 WHERE id=? AND (checkout=? OR ?=1) AND paid=0')
-        .run(owner, session.id, session.metadata?.laerred_product === 'lantern-guild' ? 1 : 0);
+      const amount = session.amount_total;
+      await this.store.db.transaction(async (db) => {
+        const match = await db.run(
+          'UPDATE learners SET paid=1 WHERE id=$1 AND (checkout=$2 OR $3)',
+          owner,
+          session.id,
+          session.metadata?.laerred_product === 'lantern-guild',
+        );
+        if (match) await this.store.recordPayment(owner, amount, null, eventTime, db);
+      });
     }
   }
   @SignedServiceWebhook()
   @Post('payments/webhook')
-  webhook(@Req() req: RawBodyRequest<Request>, @Headers('stripe-signature') signature = '') {
+  async webhook(@Req() req: RawBodyRequest<Request>, @Headers('stripe-signature') signature = '') {
     if (!env.STRIPE_WEBHOOK_SECRET)
       throw new ServiceUnavailableException('Webhook is not configured.');
     const parts = signature.split(',');
@@ -158,10 +171,14 @@ export class CourseController {
     )
       throw new BadRequestException('Invalid payment signature.');
     const event = z
-      .object({ type: z.string(), data: z.object({ object: z.unknown() }) })
+      .object({
+        type: z.string(),
+        created: z.number().int().positive().max(253402300799).optional(),
+        data: z.object({ object: z.unknown() }),
+      })
       .parse(req.body);
     if (event.type === 'invoice.paid') {
-      queuePaidInvoice(this.store, event.data.object);
+      await queuePaidInvoice(this.store, event.data.object, event.created);
       return { received: true };
     }
     if (
@@ -173,15 +190,16 @@ export class CourseController {
     ) {
       const session = checkoutSchema.parse(event.data.object);
       if (session.client_reference_id) {
-        const owner = this.store.byId(session.client_reference_id);
+        const owner = await this.store.byId(session.client_reference_id);
         if (event.type === 'checkout.session.async_payment_failed') {
           if (
             owner?.checkout === session.id ||
             session.metadata?.laerred_product === 'lantern-guild'
           )
-            this.store.db
-              .prepare('INSERT OR IGNORE INTO failed_checkouts VALUES(?)')
-              .run(session.id);
+            await this.store.db.run(
+              'INSERT INTO failed_checkouts VALUES($1) ON CONFLICT DO NOTHING',
+              session.id,
+            );
           return { received: true };
         }
         if (
@@ -191,7 +209,7 @@ export class CourseController {
           session.metadata?.laerred_product !== 'lantern-guild'
         )
           throw new ServiceUnavailableException('Checkout is being recorded.');
-        this.fulfill(session, session.client_reference_id);
+        await this.fulfill(session, session.client_reference_id, event.created);
       }
     }
     return { received: true };
@@ -212,52 +230,58 @@ export class CourseController {
     attempts.set(key, window);
     if (++window.count > 20)
       throw new HttpException('Too many requests. Try again in a minute.', 429);
-    let user = this.store.byEmail(email);
+    let user = await this.store.byEmail(email);
     const salt = mode === 'login' && user ? user.salt : randomBytes(16).toString('hex');
     const hash = (await derive(password, salt, 64)) as Buffer;
     if (mode === 'register') {
       if (!name) throw new BadRequestException('Enter the name for your certificate.');
-      user = this.store.create(email, name, hash.toString('hex'), salt);
+      user = await this.store.create(email, name, hash.toString('hex'), salt);
     } else if (!user || !timingSafeEqual(hash, Buffer.from(user.hash, 'hex')))
       throw new UnauthorizedException('Check your email and password.');
-    this.store.merge(user, answers, completionDates, deaths);
+    await this.store.merge(user, answers, completionDates, deaths);
     if (mode === 'login') {
-      this.store.db
-        .prepare('INSERT INTO login_events(learner,occurred_at) VALUES(?,?)')
-        .run(user.id, new Date().toISOString());
+      await this.store.db.run(
+        'INSERT INTO login_events(learner,occurred_at) VALUES($1,$2)',
+        user.id,
+        new Date().toISOString(),
+      );
     }
-    res.cookie('laerred_session', this.store.session(user.id), {
+    res.cookie('laerred_session', await this.store.session(user.id, user.hash), {
       ...cookieOptions,
       maxAge: 30 * 86400000,
     });
-    return { account: this.store.view(user), paymentPending: Boolean(user.checkout && !user.paid) };
+    return {
+      account: await this.store.view(user),
+      paymentPending: Boolean(user.checkout && !user.paid),
+    };
   }
-  @Post('logout') logout(
+  @Post('logout') async logout(
     @Headers('cookie') cookie: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    this.store.db
-      .prepare('DELETE FROM sessions WHERE token=?')
-      .run(this.store.digest(sessionToken(cookie)));
+    await this.store.db.run(
+      'DELETE FROM sessions WHERE token=$1',
+      this.store.digest(sessionToken(cookie)),
+    );
     res.clearCookie('laerred_session', cookieOptions);
     return { ok: true };
   }
   @Post('checkout') async checkout(@Headers('cookie') cookie: string) {
-    const user = this.store.require(sessionToken(cookie));
+    const user = await this.store.require(sessionToken(cookie));
     if (user.paid) throw new ForbiddenException('Your guild membership is active.');
     if (user.checkout) {
       const prior = await stripe('/' + encodeURIComponent(user.checkout));
       if (prior.payment_status === 'paid') {
-        this.fulfill(prior, user.id);
-        const updated = this.store.byId(user.id)!;
-        if (updated.paid) return { account: this.store.view(updated) };
+        await this.fulfill(prior, user.id);
+        const updated = (await this.store.byId(user.id))!;
+        if (updated.paid) return { account: await this.store.view(updated) };
         throw new BadRequestException(
           'Payment received but membership could not be verified. Contact support@runeandreason.com.',
         );
       }
       if (
         prior.status === 'complete' &&
-        !this.store.db.prepare('SELECT 1 FROM failed_checkouts WHERE session=?').get(prior.id)
+        !(await this.store.db.get('SELECT 1 FROM failed_checkouts WHERE session=$1', prior.id))
       )
         throw new BadRequestException(
           'Your payment is processing. Check membership again when it clears.',
@@ -291,9 +315,12 @@ export class CourseController {
       throw new ServiceUnavailableException(
         'The guild price could not be verified. Please contact support.',
       );
-    this.store.db
-      .prepare('UPDATE learners SET checkout=? WHERE id=? AND paid=0 AND checkout IS ?')
-      .run(session.id, user.id, user.checkout);
+    await this.store.db.run(
+      'UPDATE learners SET checkout=$1 WHERE id=$2 AND paid=0 AND checkout IS NOT DISTINCT FROM $3',
+      session.id,
+      user.id,
+      user.checkout,
+    );
     return { url: session.url };
   }
   @Header('Cache-Control', 'private, no-store') @Get('art/prior') portrait() {
@@ -301,13 +328,13 @@ export class CourseController {
       type: 'image/jpeg',
     });
   }
-  @Header('Cache-Control', 'private, no-store') @Get('quest/:id') quest(
+  @Header('Cache-Control', 'private, no-store') @Get('quest/:id') async quest(
     @Headers('cookie') cookie: string,
     @Param('id') raw: string,
   ) {
     const id = Number(raw);
-    const learner = this.store.learner(sessionToken(cookie));
-    if (learner) this.store.allowed(learner, id);
+    const learner = await this.store.learner(sessionToken(cookie));
+    if (learner) await this.store.allowed(learner, id);
     else if (!freeIds.includes(id)) throw new NotFoundException();
     const data = advanced[id];
     if (!data) throw new NotFoundException();
@@ -317,34 +344,34 @@ export class CourseController {
       instruction: data.instruction,
     };
   }
-  @Post('quest/:id/play') play(
+  @Post('quest/:id/play') async play(
     @Headers('cookie') cookie: string,
     @Param('id') raw: string,
     @Body() body: unknown,
-  ): Frame {
+  ): Promise<Frame> {
     const id = Number(raw);
-    const learner = this.store.learner(sessionToken(cookie));
-    if (learner) this.store.allowed(learner, id);
+    const learner = await this.store.learner(sessionToken(cookie));
+    if (learner) await this.store.allowed(learner, id);
     else if (!freeIds.includes(id)) throw new NotFoundException();
     const data = movesSchema.safeParse(body);
     if (!data.success) throw new BadRequestException();
     return encounter(id, data.data.moves, data.data.order);
   }
-  @Post('quest/:id/death') death(
+  @Post('quest/:id/death') async death(
     @Headers('cookie') cookie: string,
     @Param('id') raw: string,
     @Body() body: unknown,
   ) {
-    const user = this.store.require(sessionToken(cookie));
+    const user = await this.store.require(sessionToken(cookie));
     const data = z
       .object({ event: z.uuid(), owner: z.uuid().optional(), at: z.iso.datetime().optional() })
       .safeParse(body);
     if (!data.success) throw new BadRequestException('Enter a valid death event UUID.');
     if (data.data.owner && data.data.owner !== user.id) throw new ForbiddenException();
-    this.store.death(user, Number(raw), data.data.event, data.data.at);
-    return { account: this.store.view(user) };
+    await this.store.death(user, Number(raw), data.data.event, data.data.at);
+    return { account: await this.store.view(user) };
   }
-  @Post('quest/:id') answer(
+  @Post('quest/:id') async answer(
     @Headers('cookie') cookie: string,
     @Param('id') raw: string,
     @Body() body: unknown,
@@ -352,11 +379,11 @@ export class CourseController {
     const data = movesSchema.safeParse(body);
     if (!data.success) throw new BadRequestException();
     const token = sessionToken(cookie),
-      user = this.store.learner(token),
+      user = await this.store.learner(token),
       id = Number(raw);
     if (!user && !freeIds.includes(id)) throw new NotFoundException();
     const correct = user
-      ? this.store.answer(user, id, data.data.moves, data.data.order)
+      ? await this.store.answer(user, id, data.data.moves, data.data.order)
       : JSON.stringify(data.data.moves) ===
         JSON.stringify(
           id === 5 && data.data.order
@@ -366,13 +393,14 @@ export class CourseController {
     return {
       correct,
       explanation: correct ? advanced[id]?.lesson : retryHint(id),
-      account: user ? this.store.view(this.store.require(token)) : null,
+      account: user ? await this.store.view(await this.store.require(token)) : null,
     };
   }
-  @Get('certificate/:seal') certificate(@Param('seal') seal: string) {
-    const row = this.store.db
-      .prepare('SELECT name,issued,seal FROM learners WHERE seal=?')
-      .get(seal);
+  @Get('certificate/:seal') async certificate(@Param('seal') seal: string) {
+    const row = await this.store.db.get(
+      'SELECT name,issued,seal FROM learners WHERE seal=$1',
+      seal,
+    );
     if (!row) throw new NotFoundException('Certificate unavailable.');
     return row;
   }

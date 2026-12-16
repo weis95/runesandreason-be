@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest';
+import { testStore } from '../../test/database.js';
 import { env } from '../config/env.config.js';
 import { CompletionMailer } from './completion-mailer.js';
-import { CourseStore } from './course.store.js';
 import { winningMoves } from './quests.js';
 
 it('queues the final quest once and retries failed mail without replaying the quest', async () => {
-  const store = new CourseStore(':memory:');
+  const store = await testStore();
   const mailer = new CompletionMailer(store);
   const old = { RESEND_API_KEY: env.RESEND_API_KEY, RECOVERY_FROM: env.RECOVERY_FROM };
   Object.assign(env, { RESEND_API_KEY: 'test', RECOVERY_FROM: 'guild@example.test' });
@@ -15,19 +15,19 @@ it('queues the final quest once and retries failed mail without replaying the qu
     .mockResolvedValue(new Response());
   vi.stubGlobal('fetch', send);
   try {
-    const learner = store.create('graduate@example.test', 'Raven', 'hash', 'salt');
+    const learner = await store.create('graduate@example.test', 'Raven', 'hash', 'salt');
     learner.paid = 1;
     const final = winningMoves.length - 1;
     for (let id = 0; id < final; id++)
-      store.db.prepare('INSERT INTO progress(learner,quest) VALUES(?,?)').run(learner.id, id);
-    store.answer(learner, final - 1, winningMoves[final - 1]);
+      await store.db.run('INSERT INTO progress(learner,quest) VALUES($1,$2)', learner.id, id);
+    await store.answer(learner, final - 1, winningMoves[final - 1]);
     await mailer.deliverNext();
     expect(send).not.toHaveBeenCalled();
-    store.answer(learner, final, winningMoves[final]);
+    await store.answer(learner, final, winningMoves[final]);
     await mailer.deliverNext();
-    store.db.exec('UPDATE completion_emails SET retry_at=0');
+    await store.db.exec('UPDATE completion_emails SET retry_at=0');
     await mailer.deliverNext();
-    store.answer(learner, final, winningMoves[final]);
+    await store.answer(learner, final, winningMoves[final]);
     await mailer.deliverNext();
     expect(send).toHaveBeenCalledTimes(2);
     const first = send.mock.calls[0][1];
@@ -42,25 +42,25 @@ it('queues the final quest once and retries failed mail without replaying the qu
   } finally {
     Object.assign(env, old);
     vi.unstubAllGlobals();
-    store.onModuleDestroy();
+    await store.onModuleDestroy();
   }
 });
 
 it('welcomes a newly paid member once with an inline guild seal and an Atlas link', async () => {
-  const store = new CourseStore(':memory:');
+  const store = await testStore();
   const mailer = new CompletionMailer(store);
   const old = { RESEND_API_KEY: env.RESEND_API_KEY, RECOVERY_FROM: env.RECOVERY_FROM };
   Object.assign(env, { RESEND_API_KEY: 'test', RECOVERY_FROM: 'guild@example.test' });
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response());
   vi.stubGlobal('fetch', send);
   try {
-    const member = store.create('guild@example.test', 'Ash <Rune>', 'hash', 'salt');
+    const member = await store.create('guild@example.test', 'Ash <Rune>', 'hash', 'salt');
     await mailer.deliverNext();
     expect(send).not.toHaveBeenCalled();
-    const activate = store.db.prepare('UPDATE learners SET paid=1 WHERE id=?');
-    activate.run(member.id);
-    await mailer.deliverNext();
-    activate.run(member.id);
+
+    await store.db.run('UPDATE learners SET paid=1 WHERE id=$1', member.id);
+    await Promise.all([mailer.deliverNext(), new CompletionMailer(store).deliverNext()]);
+    await store.db.run('UPDATE learners SET paid=1 WHERE id=$1', member.id);
     await mailer.deliverNext();
     expect(send).toHaveBeenCalledTimes(1);
     const body = send.mock.calls[0][1]?.body;
@@ -83,12 +83,12 @@ it('welcomes a newly paid member once with an inline guild seal and an Atlas lin
   } finally {
     Object.assign(env, old);
     vi.unstubAllGlobals();
-    store.onModuleDestroy();
+    await store.onModuleDestroy();
   }
 });
 
 it('retries the separate invoice email with the same PDF and deduplicates delivery', async () => {
-  const store = new CourseStore(':memory:');
+  const store = await testStore();
   const old = { RESEND_API_KEY: env.RESEND_API_KEY, RECOVERY_FROM: env.RECOVERY_FROM };
   Object.assign(env, { RESEND_API_KEY: 'test', RECOVERY_FROM: 'guild@example.test' });
   const send = vi
@@ -98,12 +98,16 @@ it('retries the separate invoice email with the same PDF and deduplicates delive
   vi.stubGlobal('fetch', send);
   try {
     const pdf = 'https://pay.stripe.com/invoice/test/pdf';
-    store.db
-      .prepare('INSERT INTO guild_invoice_emails(invoice,recipient,number,pdf) VALUES(?,?,?,?)')
-      .run('in_test', 'buyer@example.test', 'TEST-001', pdf);
+    await store.db.run(
+      'INSERT INTO guild_invoice_emails(invoice,recipient,number,pdf) VALUES($1,$2,$3,$4)',
+      'in_test',
+      'buyer@example.test',
+      'TEST-001',
+      pdf,
+    );
     const mailer = new CompletionMailer(store);
     await mailer.deliverNext();
-    store.db.exec('UPDATE guild_invoice_emails SET retry_at=0');
+    await store.db.exec('UPDATE guild_invoice_emails SET retry_at=0');
     await mailer.deliverNext();
     await mailer.deliverNext();
     expect(send).toHaveBeenCalledTimes(2);
@@ -122,6 +126,54 @@ it('retries the separate invoice email with the same PDF and deduplicates delive
   } finally {
     Object.assign(env, old);
     vi.unstubAllGlobals();
-    store.onModuleDestroy();
+    await store.onModuleDestroy();
+  }
+});
+
+it('retries security alerts without exposing setup links or session details', async () => {
+  const store = await testStore();
+  const mailer = new CompletionMailer(store);
+  const previous = { ...env };
+  Object.assign(env, {
+    ADMIN_ALERT_EMAIL: 'owner@example.test',
+    RESEND_API_KEY: 'test',
+    RECOVERY_FROM: 'guild@example.test',
+  });
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValue(new Response());
+  vi.stubGlobal('fetch', send);
+  try {
+    const { issueSetup, recordOwnerEvent } = await import('./owner-setup.js');
+    const token = await issueSetup(store.db, true);
+    await mailer.deliverNext();
+    await store.db.exec('UPDATE owner_audit SET retry_at=0 WHERE retry_at IS NOT NULL');
+    await mailer.deliverNext();
+    await recordOwnerEvent(store.db, 'registration');
+    await mailer.deliverNext();
+    await recordOwnerEvent(store.db, 'login');
+    await recordOwnerEvent(store.db, 'login_failed');
+    await mailer.deliverNext();
+    await mailer.deliverNext();
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(send.mock.calls[0][1]).toMatchObject({
+      body: send.mock.calls[1][1]?.body,
+      headers: send.mock.calls[1][1]?.headers,
+    });
+    expect(send.mock.calls[1][1]?.body).toContain('passkey reset');
+    expect(send.mock.calls[2][1]?.body).toContain('registered');
+    expect(send.mock.calls[3][1]?.body).toContain('console unlocked');
+    for (const [, options] of send.mock.calls) {
+      expect(options?.body).toContain('owner@example.test');
+      expect(options?.body).not.toContain(token);
+    }
+    expect(
+      (await store.db.get('SELECT count(*) AS n FROM owner_audit WHERE sent_at IS NOT NULL'))?.n,
+    ).toBe(3);
+  } finally {
+    Object.assign(env, previous);
+    vi.unstubAllGlobals();
+    await store.onModuleDestroy();
   }
 });

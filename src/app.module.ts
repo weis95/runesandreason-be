@@ -24,7 +24,7 @@ import { SubmissionGuard } from './security/submission.guard.js';
   imports: [
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
-      autoSchemaFile: env.NODE_ENV === 'production' ? true : join(process.cwd(), 'schema.gql'),
+      autoSchemaFile: env.NODE_ENV === 'development' ? join(process.cwd(), 'schema.gql') : true,
       sortSchema: true,
       introspection: env.NODE_ENV !== 'production',
     }),

@@ -9,20 +9,34 @@ const paidInvoice = z.object({
   status: z.literal('paid'),
   currency: z.literal('eur'),
   amount_paid: z.literal(2900),
+  status_transitions: z
+    .object({ paid_at: z.number().int().positive().max(253402300799).nullish() })
+    .nullish(),
   number: z.string().min(1),
   customer_email: z.email(),
   invoice_pdf: z.url({ protocol: /^https$/, hostname: /^(?:[a-z0-9-]+\.)*stripe\.com$/i }),
 });
 
-export function queuePaidInvoice(store: CourseStore, object: unknown) {
+export async function queuePaidInvoice(store: CourseStore, object: unknown, eventTime?: number) {
   const match = guildMetadata.safeParse(object);
-  if (!match.success || !store.byId(match.data.metadata.learner)) return;
+  if (!match.success || !(await store.byId(match.data.metadata.learner))) return;
   const invoice = paidInvoice.parse(object);
-  store.db
-    .prepare(
-      'INSERT OR IGNORE INTO guild_invoice_emails(invoice,recipient,number,pdf) VALUES(?,?,?,?)',
-    )
-    .run(invoice.id, invoice.customer_email, invoice.number, invoice.invoice_pdf);
+  await store.db.transaction(async (db) => {
+    await store.recordPayment(
+      match.data.metadata.learner,
+      invoice.amount_paid,
+      invoice.status_transitions?.paid_at,
+      eventTime,
+      db,
+    );
+    await db.run(
+      'INSERT INTO guild_invoice_emails(invoice,recipient,number,pdf) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+      invoice.id,
+      invoice.customer_email,
+      invoice.number,
+      invoice.invoice_pdf,
+    );
+  });
 }
 
 export function invoiceLetter(id: string, number: string, pdf: string, emblem: string) {

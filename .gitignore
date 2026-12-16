@@ -22,3 +22,19 @@ pnpm-debug.log*
 !.vscode/extensions.json
 !.vscode/launch.json
 /*.sqlite*
+
+# Local owner transfer tools and exports
+/scripts/admin-transfer.mjs
+/admin-exports/
+owner.json
+owner-*.json
+*.owner.json
+
+# Terraform local state, inputs and plans
+**/.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+.terraform.tfstate.lock.info

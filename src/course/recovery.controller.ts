@@ -23,30 +23,27 @@ export class RecoveryController {
     if (!env.RESEND_API_KEY || !env.RECOVERY_FROM)
       throw new ServiceUnavailableException('Recovery email is unavailable.');
     const email = data.data.email.toLowerCase();
-    const user = this.store.byEmail(email);
+    const user = await this.store.byEmail(email);
     if (user) {
       const token = randomBytes(32).toString('hex');
       const now = Date.now(),
         digest = this.store.digest(token);
-      const db = this.store.db;
-      db.exec('BEGIN IMMEDIATE');
-      let previous;
-      let issued;
-      try {
-        previous = db
-          .prepare('SELECT digest,expires FROM recovery WHERE learner=? AND expires>?')
-          .get(user.id, now);
-        issued = db
-          .prepare(
-            'INSERT INTO recovery VALUES(?,?,?) ON CONFLICT(learner) DO UPDATE SET digest=excluded.digest,expires=excluded.expires WHERE recovery.expires <= ?',
-          )
-          .run(user.id, digest, now + 1800000, now + 1740000);
-        db.exec('COMMIT');
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
-      if (issued.changes) {
+      const { previous, issued } = await this.store.db.transaction(async (db) => {
+        const previous = await db.get(
+          'SELECT digest,expires FROM recovery WHERE learner=$1 AND expires>$2 FOR UPDATE',
+          user.id,
+          now,
+        );
+        const issued = await db.run(
+          'INSERT INTO recovery VALUES($1,$2,$3) ON CONFLICT(learner) DO UPDATE SET digest=excluded.digest,expires=excluded.expires WHERE recovery.expires <= $4',
+          user.id,
+          digest,
+          now + 1800000,
+          now + 1740000,
+        );
+        return { previous, issued };
+      });
+      if (issued) {
         const url = new URL('/recover', env.SITE_URL);
         url.hash = token;
         try {
@@ -71,10 +68,14 @@ export class RecoveryController {
         } catch {
           // Only undo this issuance. A newer request or a completed reset wins.
           if (previous) {
-            this.store.db
-              .prepare('UPDATE recovery SET digest=?,expires=? WHERE learner=? AND digest=?')
-              .run(previous.digest, previous.expires, user.id, digest);
-          } else this.store.db.prepare('DELETE FROM recovery WHERE digest=?').run(digest);
+            await this.store.db.run(
+              'UPDATE recovery SET digest=$1,expires=$2 WHERE learner=$3 AND digest=$4',
+              previous.digest,
+              previous.expires,
+              user.id,
+              digest,
+            );
+          } else await this.store.db.run('DELETE FROM recovery WHERE digest=$1', digest);
           throw new ServiceUnavailableException('Recovery email is temporarily unavailable.');
         }
       }
@@ -88,28 +89,30 @@ export class RecoveryController {
     if (!parsed.success) throw invalid();
     const digest = this.store.digest(parsed.data.token);
     if (
-      !this.store.db
-        .prepare('SELECT 1 FROM recovery WHERE digest=? AND expires>?')
-        .get(digest, Date.now())
+      !(await this.store.db.get(
+        'SELECT 1 FROM recovery WHERE digest=$1 AND expires>$2',
+        digest,
+        Date.now(),
+      ))
     )
       throw invalid();
     const salt = randomBytes(16).toString('hex');
     const hash = (await derive(parsed.data.password, salt, 64)) as Buffer;
-    this.store.db.exec('BEGIN IMMEDIATE');
-    try {
-      const row = this.store.db
-        .prepare('DELETE FROM recovery WHERE digest=? AND expires>? RETURNING learner')
-        .get(digest, Date.now());
+    await this.store.db.transaction(async (db) => {
+      const row = await db.get(
+        'DELETE FROM recovery WHERE digest=$1 AND expires>$2 RETURNING learner',
+        digest,
+        Date.now(),
+      );
       if (!row) throw invalid();
-      this.store.db
-        .prepare('UPDATE learners SET hash=?,salt=? WHERE id=?')
-        .run(hash.toString('hex'), salt, row.learner);
-      this.store.db.prepare('DELETE FROM sessions WHERE learner=?').run(row.learner);
-      this.store.db.exec('COMMIT');
-    } catch (e) {
-      this.store.db.exec('ROLLBACK');
-      throw e;
-    }
+      await db.run(
+        'UPDATE learners SET hash=$1,salt=$2 WHERE id=$3',
+        hash.toString('hex'),
+        salt,
+        row.learner,
+      );
+      await db.run('DELETE FROM sessions WHERE learner=$1', row.learner);
+    });
     return { ok: true };
   }
 }

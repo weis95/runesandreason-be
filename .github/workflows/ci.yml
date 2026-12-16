@@ -5,16 +5,32 @@ on:
     branches: [main, dev]
   pull_request:
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    concurrency:
+      group: check-${{ github.ref }}
+      cancel-in-progress: true
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: rune
+          POSTGRES_PASSWORD: local-only
+          POSTGRES_DB: rune
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U rune -d rune"
+          --health-interval 2s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -25,3 +41,56 @@ jobs:
       - run: pnpm check
       - run: pnpm test:e2e
       - run: pnpm build
+      - run: bash infra/test-release.sh
+      - name: Package the compiled API and run migrations against local PostgreSQL
+        run: |
+          docker build -t rune-api:checked .
+          bash infra/test-image.sh
+      - name: Save tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+        run: docker save rune-api:checked | gzip > "$RUNNER_TEMP/api.tar.gz"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+        with:
+          name: api-${{ github.sha }}
+          path: ${{ runner.temp }}/api.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Report pending AWS setup
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN == ''
+        run: echo 'Deployment disabled until AWS_DEPLOY_ROLE_ARN is configured. See docs/aws-deployment.md.' >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: production-api
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: api-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - run: docker load -i "$RUNNER_TEMP/api.tar.gz"
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: rune-${{ github.run_id }}
+      - name: Publish image, migrate PostgreSQL and roll out ECS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+          ECS_MIGRATION_TASK: ${{ vars.ECS_MIGRATION_TASK }}
+        run: bash infra/release.sh
