@@ -130,11 +130,16 @@ it('retries the separate invoice email with the same PDF and deduplicates delive
     const payload = JSON.parse(request.body) as {
       to: string;
       text: string;
+      html: string;
       attachments: unknown[];
     };
     expect(payload.to).toBe('buyer@example.test');
     expect(payload.text).toContain('TEST-001');
-    expect(payload.text).toContain('one-time payment');
+    for (const body of [payload.text, payload.html]) {
+      expect(body).toContain('one-time payment');
+      expect(body).toContain('€29.00 you already paid');
+      expect(body).toContain('Your balance is €0.00');
+    }
     expect(payload.attachments).toContainEqual({ filename: 'in_test.pdf', path: pdf });
   } finally {
     Object.assign(env, old);
