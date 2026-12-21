@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
 import type { Database } from '../database/database.js';
-import campaignPlan from './campaign-plan.json' with { type: 'json' };
 import { winningMoves } from './quests.js';
 
 const pageSize = 20;
@@ -80,49 +79,10 @@ export async function overviewData(db: Database, range: unknown) {
       ${accounts}`,
     start,
   );
-  const visitors = await counts(
-    'SELECT COUNT(DISTINCT visitor) AS browsers, COUNT(*) AS views FROM visitor_events WHERE occurred_at>=$1',
-    start,
-  );
-  // Anchor each funnel to its visit to avoid counting orphaned stages or mixing different posts.
-  const campaigns = await db.all(
-    `
-      SELECT v.campaign,v.source,v.content,COUNT(*) AS visits,
-        COUNT(s.journey) AS starts,COUNT(c.journey) AS completions
-      FROM campaign_events v
-      LEFT JOIN campaign_events s ON s.journey=v.journey AND s.stage='start'
-        AND s.campaign=v.campaign AND s.source=v.source AND s.content=v.content
-      LEFT JOIN campaign_events c ON c.journey=v.journey AND c.stage='complete'
-        AND c.campaign=v.campaign AND c.source=v.source AND c.content=v.content
-      WHERE v.stage='visit' AND v.occurred_at>=$1
-      GROUP BY v.campaign,v.source,v.content ORDER BY completions DESC,visits DESC,v.campaign,v.source,v.content`,
-    start,
-  );
   return {
     generatedAt: now.toISOString(),
     days,
-    retentionDays: { analytics: 90, loginHistory: 90, bugReports: 180 },
-    visitors: {
-      unique: visitors.browsers,
-      views: visitors.views,
-      campaigns,
-      plan: campaignPlan.map(([campaign, source, post, content]) => ({
-        campaign,
-        source,
-        post,
-        content,
-      })),
-      daily: await db.all(
-        `SELECT substr(occurred_at,1,10) AS day,COUNT(DISTINCT visitor) AS visitors,COUNT(*) AS views
-         FROM visitor_events WHERE occurred_at>=$1 GROUP BY day ORDER BY day`,
-        start,
-      ),
-      topPages: await db.all(
-        `SELECT page,COUNT(*) AS views,COUNT(DISTINCT visitor) AS visitors
-         FROM visitor_events WHERE occurred_at>=$1 GROUP BY page ORDER BY views DESC LIMIT 10`,
-        start,
-      ),
-    },
+    retentionDays: { loginHistory: 90, bugReports: 180 },
     users: {
       ...(await customerPage(db, {})),
       total: users.total,

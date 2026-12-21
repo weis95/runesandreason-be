@@ -28,10 +28,10 @@ it('rolls back the boss completion if issuing the certificate fails, then allows
     await store.db.exec(
       "CREATE FUNCTION reject_seal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'issuance failed'; END; $$; CREATE TRIGGER fail_certificate BEFORE UPDATE OF seal ON learners FOR EACH ROW EXECUTE FUNCTION reject_seal();",
     );
-    await expect(store.answer(user, 5, [1, 2, 0, 1, 0])).rejects.toThrow('issuance failed');
+    await expect(store.answer(user, 5, winningMoves[5])).rejects.toThrow('issuance failed');
     expect(await store.progress(user.id)).not.toContain(5);
     await store.db.exec('DROP TRIGGER fail_certificate ON learners');
-    expect(await store.answer(user, 5, [1, 2, 0, 1, 0])).toBe(true);
+    expect(await store.answer(user, 5, winningMoves[5])).toBe(true);
     expect((await store.byEmail('one@example.test'))?.seal).toBeTruthy();
   } finally {
     await store.db.close();
@@ -54,7 +54,7 @@ it('keeps legacy progress without issuing an ungraded seal', async () => {
   }
 });
 
-it('persists each death once, isolates learners and quests, and expires the cooldown without completion', async () => {
+it('persists each death once, isolates learners and quests, and permits instant retry', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime('2026-12-10T09:00:00.000Z');
   const store = await testStore();
@@ -75,10 +75,10 @@ it('persists each death once, isolates learners and quests, and expires the cool
       completed: [],
       seal: null,
       deathCounts: { 0: 1 },
-      respawnAt: { 0: now + 30000 },
+      respawnAt: {},
     });
-    await expect(store.allowed(user, 0)).rejects.toThrow('respawn cooldown');
-    await expect(store.answer(user, 0, winningMoves[0])).rejects.toThrow('respawn cooldown');
+    await expect(store.allowed(user, 0)).resolves.toBeUndefined();
+    expect(await store.answer(user, 0, winningMoves[0])).toBe(true);
     await store.death(other, 0, event);
     expect((await store.view(other)).deathCounts).toEqual({ 0: 1 });
     vi.setSystemTime(now + 30000);
@@ -112,7 +112,7 @@ it('merges guest deaths idempotently without requiring progress and validates be
       completed: [],
       seal: null,
       deathCounts: { 5: 2 },
-      respawnAt: { 5: Date.now() + 20000 },
+      respawnAt: {},
     });
     await expect(store.merge(user, guestMarkers, [], { 8: deaths[5] })).rejects.toThrow(
       'valid guest death',
@@ -130,25 +130,22 @@ it('merges guest deaths idempotently without requiring progress and validates be
       })),
     });
     expect((await store.view(user)).deathCounts).toEqual({ 5: 2, 7: 1000 });
-    expect((await store.view(user)).respawnAt[7]).toBe(Date.now() + 90000);
+    expect((await store.view(user)).respawnAt).toEqual({});
   } finally {
     await store.db.close();
     vi.useRealTimers();
   }
 });
 
-it('grades boss submissions by original trial indices, rejecting prefixes and malformed orders', async () => {
+it('grades all three boss phases before issuing the seal', async () => {
   const store = await testStore();
   try {
     const user = await store.create('shuffle@example.test', 'Shuffle', 'hash', 'salt');
     await store.merge(user, guestMarkers.slice(0, 7));
-    const order = [4, 2, 3, 0, 1],
-      correct = order.map((i) => winningMoves[5][i]);
-    expect(await store.answer(user, 5, correct.slice(0, 4), order)).toBe(false);
-    expect(await store.answer(user, 5, winningMoves[5], order)).toBe(false);
-    await expect(store.answer(user, 5, correct, [4, 2, 3, 0, 0])).rejects.toThrow('Boss order');
+    expect(await store.answer(user, 5, winningMoves[5].slice(0, 6))).toBe(false);
+    expect(await store.answer(user, 5, [1, 2, 0, 1, 0])).toBe(false);
     expect((await store.view(user)).seal).toBeNull();
-    expect(await store.answer(user, 5, correct, order)).toBe(true);
+    expect(await store.answer(user, 5, winningMoves[5])).toBe(true);
     expect((await store.view(user)).seal).toBeTruthy();
     expect(await store.answer(user, 5, winningMoves[5])).toBe(true);
   } finally {
@@ -223,5 +220,35 @@ it('retains the first payment and enqueues one welcome when requests race', asyn
     expect((await store.require(token)).paid).toBe(1);
   } finally {
     await store.onModuleDestroy();
+  }
+});
+
+it('archives legacy moves once and reads snapshots without grading them again', async () => {
+  const store = await testStore();
+  try {
+    const fresh = await store.create('ledger@example.test', 'Old', 'hash', 'salt');
+    await store.db.run('UPDATE learners SET paid=1 WHERE id=$1', fresh.id);
+    const learner = (await store.byId(fresh.id))!;
+    for (const [quest, moves] of [
+      [26, [1, 0]],
+      [32, [1, 3]],
+      [34, [1, 0]],
+    ] as const)
+      await store.db.run(
+        'INSERT INTO progress(learner,quest,moves) VALUES($1,$2,$3)',
+        fresh.id,
+        quest,
+        moves,
+      );
+    await store.archiveLegacy();
+    const records = (await store.view(learner)).voyage!.records;
+    expect(records[26][0].choice).toContain('Double');
+    expect(records[32][0].choice).toContain('Crew list');
+    expect(records[34][0].choice).not.toContain('Draw');
+    await store.db.run('UPDATE progress SET moves=NULL WHERE learner=$1', fresh.id);
+    await store.archiveLegacy();
+    expect((await store.view(learner)).voyage!.records).toEqual(records);
+  } finally {
+    await store.db.close();
   }
 });

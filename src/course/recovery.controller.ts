@@ -58,9 +58,9 @@ export class RecoveryController {
               to: email,
               subject: 'Reset your Rune & Reason password',
               text:
-                'Choose a new password within 30 minutes: ' +
+                'Choose a new password within 30 minutes using this link.\n' +
                 url.href +
-                '\nIf you did not request this, you can ignore this message.',
+                '\n\nResetting your password signs you out on all devices. You keep your saved progress and guild access. If you did not request this, you can ignore this message.',
             }),
             signal: AbortSignal.timeout(10000),
           });

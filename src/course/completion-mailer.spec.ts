@@ -2,9 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { testStore } from '../../test/database.js';
 import { env } from '../config/env.config.js';
 import { CompletionMailer } from './completion-mailer.js';
-import { winningMoves } from './quests.js';
 
-it('queues the final quest once and retries failed mail without replaying the quest', async () => {
+it('keeps the first rescue ending in the letter when a replay happens before a retry', async () => {
   const store = await testStore();
   const mailer = new CompletionMailer(store);
   const old = { RESEND_API_KEY: env.RESEND_API_KEY, RECOVERY_FROM: env.RECOVERY_FROM };
@@ -16,18 +15,23 @@ it('queues the final quest once and retries failed mail without replaying the qu
   vi.stubGlobal('fetch', send);
   try {
     const learner = await store.create('graduate@example.test', 'Raven', 'hash', 'salt');
-    learner.paid = 1;
-    const final = winningMoves.length - 1;
-    for (let id = 0; id < final; id++)
-      await store.db.run('INSERT INTO progress(learner,quest) VALUES($1,$2)', learner.id, id);
-    await store.answer(learner, final - 1, winningMoves[final - 1]);
+    await store.db.run(
+      'UPDATE learners SET voyage=$1 WHERE id=$2',
+      JSON.stringify({ ending: 'The last shift', endings: ['The last shift'] }),
+      learner.id,
+    );
+    await store.db.run('INSERT INTO completion_emails(learner) VALUES($1)', learner.id);
     await mailer.deliverNext();
-    expect(send).not.toHaveBeenCalled();
-    await store.answer(learner, final, winningMoves[final]);
-    await mailer.deliverNext();
+    await store.db.run(
+      'UPDATE learners SET voyage=$1 WHERE id=$2',
+      JSON.stringify({
+        ending: 'Eight lights at dawn',
+        endings: ['The last shift', 'Eight lights at dawn'],
+      }),
+      learner.id,
+    );
     await store.db.exec('UPDATE completion_emails SET retry_at=0');
     await mailer.deliverNext();
-    await store.answer(learner, final, winningMoves[final]);
     await mailer.deliverNext();
     expect(send).toHaveBeenCalledTimes(2);
     const first = send.mock.calls[0][1];
@@ -39,6 +43,9 @@ it('queues the final quest once and retries failed mail without replaying the qu
     expect(mail.to).toBe(learner.email);
     expect(mail.reply_to).toBe('support@runeandreason.com');
     expect(mail.text).toContain(learner.name);
+    expect(mail.text).toContain('The last shift');
+    expect(mail.text).toContain('104 stars');
+    expect(mail.text).toContain(new URL('/', env.SITE_URL).href);
   } finally {
     Object.assign(env, old);
     vi.unstubAllGlobals();
@@ -74,6 +81,11 @@ it('welcomes a newly paid member once with an inline guild seal and an Atlas lin
     expect(payload.to).toBe(member.email);
     expect(payload.html).toContain('Ash &lt;Rune&gt;');
     expect(payload.html).toContain('cid:guild-lantern');
+    for (const body of [payload.text, payload.html]) {
+      expect(body).toContain('96 quests');
+      expect(body).toContain('gateway');
+      expect(body).toContain('104 stars');
+    }
     expect(payload.html + payload.text).not.toMatch(/invoice/i);
     expect(payload.text).toContain(new URL('/', env.SITE_URL).href);
     expect(payload.attachments[0].content_id).toBe('guild-lantern');
@@ -122,6 +134,7 @@ it('retries the separate invoice email with the same PDF and deduplicates delive
     };
     expect(payload.to).toBe('buyer@example.test');
     expect(payload.text).toContain('TEST-001');
+    expect(payload.text).toContain('one-time payment');
     expect(payload.attachments).toContainEqual({ filename: 'in_test.pdf', path: pdf });
   } finally {
     Object.assign(env, old);

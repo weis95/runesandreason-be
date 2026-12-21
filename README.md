@@ -34,6 +34,53 @@ Set `DATABASE_URL` using [.env.example](.env.example). The local default matches
 Docker Compose. Migrations initialize a fresh database. Existing SQLite files
 are left intact and no development accounts or keys are imported.
 
+### The eighth light
+
+Run `pnpm db:migrate` before updating the API, then release the matching frontend.
+The additive `002_voyage.sql` migration preserves earlier stars, first completion
+dates and seals. It stores a member’s boat, keeper, guild choices, shared cases
+and rescue orders in the learner record. Apply `003_journal.sql` as well. The
+API archives earlier successful moves on startup. New wins keep the selected
+options, measurements, outcome and explanation together. A replay replaces
+that case without changing the original star date. Stars from before move
+recording can be replayed to add evidence.
+
+Send the account ID as `owner` and the current `revision` with signed-in quest
+answers and voyage orders. Use the revision in the response for the next order.
+A 409 requires refreshing the account and reopening the scene. Clients should
+never automatically retry an order after a session or revision change.
+
+Each quest can recall a scout with a flare. Unspent lanterns support the next
+case and give the local boss fight an extra defense. Branch crews, saved
+experiments and partner policies change later encounters. Replays use the
+current plan. A rescue freezes its crew and shared cases until restart.
+
+The server checks each paid stage in `src/course/missions.ts`. Boss moves use
+6 between stages. The voyage endpoint derives signals from the total number of
+guild completions, accepts either order for the paired cases and opens the last
+crossing after all 104 stars. Changing a plan resets the current tide and keeps
+a recorded ending. The rescue adds no new star or certificate requirement.
+
+The API chooses alternate incidents from the saved decisions at play time.
+A two-crew deficit in a guild changes its second boss wave and increases the
+cost of reaching that bank in the rescue. For a boss, the opening commitment
+sets the wave and the closing decision changes the river crossing. Some
+incidents offer two instruments. Each takes its own distinct length of moves.
+Only the work on the selected instrument is submitted. The server verifies
+the moves, records the winning method and applies the outcome on later visits.
+A new rescue snapshots district outcomes, flares and shared cases on the first order.
+
+Read the available actions again after every rescue order. On a new crossing,
+the three free signal orders unlock the landing choice. When the Spire has
+a recorded verdict, restore the relay before sending the signal. Submit the
+ordered connections or route in the repair order’s `proof`. After the first boat,
+choose who travels in the last seat. When both boats have arrived, send two
+distinct indices from the current landing receipts in the count order’s
+`proof` array. The server verifies the bank and pilot against the actual voyage.
+A launch slip can send an empty boat back. The divert order takes an ordered
+three-stop route before the crew can resume. A mistaken count can be rewound. Crossings already underway before the update
+keep their original rules until restarted.
+
 ## Owner console and privacy
 
 The private owner console at `/admin` accepts one passkey. Set `SITE_URL` to
@@ -86,22 +133,11 @@ data. Invoice payment times take priority over Stripe confirmation times and
 local verification times. Older memberships without a record have no invented
 date or amount. Gross excludes adjustments for refunds and fees.
 
-Choose 7, 30 or 90 calendar days in UTC for activity and campaign results.
-Campaigns group opted-in journeys by their tagged visit and show first quest
-starts and completions. Download the counts for the marketing agent.
-Campaign records remain separate from learner and payment records.
-The console also shows planned posts, including links with no opted-in visits.
-To refresh the list after planning new campaigns, run
-`node scripts/campaign-plan.mjs /path/to/marketing_agent/campaigns`
-and `pnpm exec prettier --write src/course/campaign-plan.json` before building.
-Only campaign, channel and post labels are imported. Traffic from other
-tagged links appears automatically. Publishing status stays in the local agent.
-
-The console shows login timestamps needed for account support. It never exposes passwords, password hashes, stored visitor IP addresses, or
-device fingerprints. Visitor counts require explicit analytics consent and use
-a random first-party browser identifier; analytics and login history are pruned
-after 90 days. Bug reports are kept for 180 days; the reply email is optional.
-Analytics can be declined or changed from the site footer.
+Choose 7, 30 or 90 calendar days in UTC for account and payment activity.
+The console shows login timestamps for account support. Login history expires
+after 90 days. Bug reports are kept for 180 days and the reply email is optional.
+The game does not count site visits or track campaign links. Historical counts
+expire under their existing 90-day retention policy.
 
 These are technical controls and a data-minimizing design. They do not by
 themselves establish ISO/IEC 27001 conformity or the legal basis for processing.
@@ -130,9 +166,10 @@ Set `RESEND_API_KEY` and `RECOVERY_FROM` to enable password reset emails from
 your verified sending domain. Reset links expire after 30 minutes. Changing the
 password invalidates existing sessions and preserves the learner's progress.
 
-The same Resend credentials deliver the congratulations email when a learner completes every quest.
-The API queues it with the final completion, retries pending deliveries, and directs feedback to
-<support@runeandreason.com>.
+The 104th star unlocks the rescue. The same transaction that saves the first successful
+ending queues one congratulations email. Rewinds and other endings keep the first ending
+in the letter and do not send a second one. Resend retries use the same delivery key.
+Replies go to <support@runeandreason.com>.
 
 Enable RDS automated backups. Test point-in-time restore to a separate private
 instance with outbound mail disabled. Verify membership, progress and certificates

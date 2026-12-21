@@ -2,33 +2,8 @@ import { BadRequestException, Body, Controller, Get, Header, Ip, Post } from '@n
 import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { CourseStore } from './course.store.js';
-
 import { WriteLimit } from './write-limit.js';
 
-const viewSchema = z.object({
-  id: z.uuid(),
-  visitor: z.uuid(),
-  page: z.enum(['home', 'constellation', 'certificate']),
-});
-const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,60}$/);
-const campaignSchema = z.strictObject({
-  journey: z.uuid(),
-  campaign: slug,
-  source: z.enum([
-    'x',
-    'facebook',
-    'instagram',
-    'tiktok',
-    'youtube',
-    'linkedin',
-    'bluesky',
-    'email',
-    'reddit',
-    'product-hunt',
-  ]),
-  content: slug,
-  stage: z.enum(['visit', 'start', 'complete']),
-});
 const sealSchema = z.object({
   riddle: z.uuid(),
   answer: z.number().int().min(0).max(99),
@@ -42,44 +17,10 @@ const reportSchema = z.object({
     .optional(),
 });
 @Controller('course')
-export class AnalyticsController {
-  private readonly views = new WriteLimit(120);
+export class FeedbackController {
   private readonly riddles = new WriteLimit(20);
   private readonly reports = new WriteLimit(5);
   constructor(private readonly store: CourseStore) {}
-
-  @Post('analytics/view') async view(@Body() body: unknown, @Ip() source: string) {
-    this.views.check(source);
-    const data = viewSchema.safeParse(body);
-    if (!data.success) throw new BadRequestException('Invalid analytics event.');
-    const now = new Date().toISOString();
-    await this.store.db.run(
-      'INSERT INTO visitor_events(id,visitor,page,occurred_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
-      data.data.id,
-      data.data.visitor,
-      data.data.page,
-      now,
-    );
-    return { ok: true };
-  }
-
-  @Post('analytics/campaign')
-  async campaign(@Body() body: unknown, @Ip() source: string) {
-    this.views.check(source);
-    const data = campaignSchema.safeParse(body);
-    if (!data.success) throw new BadRequestException('Invalid campaign event.');
-    const event = data.data;
-    await this.store.db.run(
-      'INSERT INTO campaign_events(journey,campaign,source,content,stage,occurred_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',
-      event.journey,
-      event.campaign,
-      event.source,
-      event.content,
-      event.stage,
-      new Date().toISOString(),
-    );
-    return { ok: true };
-  }
 
   @Get('feedback/riddle')
   @Header('Cache-Control', 'no-store')

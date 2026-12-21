@@ -5,16 +5,16 @@ import { GraphQLModule } from '@nestjs/graphql';
 import { join } from 'node:path';
 import { env } from './config/env.config.js';
 import { AdminController } from './course/admin.controller.js';
-import { AnalyticsController } from './course/analytics.controller.js';
 import { CompletionMailer } from './course/completion-mailer.js';
 import { CourseController } from './course/course.controller.js';
 import { CourseStore } from './course/course.store.js';
+import { FeedbackController } from './course/feedback.controller.js';
 import { RecoveryController } from './course/recovery.controller.js';
 import { HealthModule } from './health/health.module.js';
 import { SubmissionGuard } from './security/submission.guard.js';
 
 @Module({
-  controllers: [CourseController, RecoveryController, AdminController, AnalyticsController],
+  controllers: [CourseController, RecoveryController, AdminController, FeedbackController],
   providers: [
     CompletionMailer,
     SubmissionGuard,

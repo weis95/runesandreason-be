@@ -1,9 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { testStore } from '../../test/database.js';
 import { AdminController } from './admin.controller.js';
-import { AnalyticsController } from './analytics.controller.js';
 import { CourseStore } from './course.store.js';
+import { FeedbackController } from './feedback.controller.js';
 
 describe('owner console access', () => {
   let store: CourseStore | undefined;
@@ -75,75 +74,12 @@ describe('owner console access', () => {
     await expect(admin.overview(cookie, '365')).rejects.toThrow();
   });
 
-  it('groups only matching campaign visits and stages within the chosen period', async () => {
-    store = await testStore();
-    const admin = new AdminController(store),
-      token = 'e'.repeat(64),
-      cookie = 'rune_admin_session=' + token;
-    await store.db.run(
-      'INSERT INTO admin_sessions VALUES($1,$2,$3)',
-      store.digest(token),
-      Date.now() + 60000,
-      Date.now() + 60000,
-    );
-    const campaign = new AnalyticsController(store);
-    const tags = { journey: randomUUID(), campaign: 'launch', source: 'x', content: 'bell' };
-    for (const stage of ['visit', 'start', 'complete', 'complete'])
-      await campaign.campaign({ ...tags, stage }, 'local');
-    await campaign.campaign({ ...tags, journey: randomUUID(), stage: 'start' }, 'local');
-    expect((await admin.overview(cookie, '7')).visitors.campaigns).toEqual([
-      { campaign: 'launch', source: 'x', content: 'bell', visits: 1, starts: 1, completions: 1 },
-    ]);
-    await store.db.run(
-      "UPDATE campaign_events SET occurred_at=$1 WHERE stage='visit'",
-      new Date(Date.now() - 12 * 86400000).toISOString(),
-    );
-    expect((await admin.overview(cookie, '7')).visitors.campaigns).toEqual([]);
-    expect((await admin.overview(cookie, '30')).visitors.campaigns).toHaveLength(1);
-  });
-
-  it('records only opted-in page buckets and never accepts arbitrary URLs', async () => {
-    store = await testStore();
-    const analytics = new AnalyticsController(store);
-    const event = { id: randomUUID(), visitor: randomUUID(), page: 'home' };
-    expect(await analytics.view(event, 'local')).toEqual({ ok: true });
-    expect(await store.db.get('SELECT page,visitor FROM visitor_events')).toEqual({
-      page: 'home',
-      visitor: event.visitor,
-    });
-    await expect(
-      analytics.view({ ...event, page: '/account?email=private@example.com' }, 'local'),
-    ).rejects.toThrow('Invalid analytics event');
-  });
-
-  it('counts each journey stage once without recording arbitrary campaign data', async () => {
-    store = await testStore();
-    const analytics = new AnalyticsController(store);
-    const event = {
-      journey: randomUUID(),
-      campaign: 'launch',
-      source: 'x',
-      content: 'bell',
-      stage: 'visit',
-    };
-    await analytics.campaign(event, 'local');
-    await analytics.campaign(event, 'local');
-    await analytics.campaign({ ...event, stage: 'start' }, 'local');
-    expect(await store.db.all('SELECT stage FROM campaign_events')).toHaveLength(2);
-    await expect(
-      analytics.campaign({ ...event, content: 'name@example.com' }, 'local'),
-    ).rejects.toThrow();
-    await expect(
-      analytics.campaign({ ...event, visitor: randomUUID() }, 'local'),
-    ).rejects.toThrow();
-  });
-
   it('stores bug report email only when the reporter supplies one', async () => {
     store = await testStore();
-    const analytics = new AnalyticsController(store);
-    const { id } = await analytics.riddle('local');
+    const feedback = new FeedbackController(store);
+    const { id } = await feedback.riddle('local');
     const proof = (await store.db.get('SELECT answer FROM raven_riddles WHERE id=$1', id))!;
-    await analytics.report(
+    await feedback.report(
       { message: 'A quest marker overlaps another rune.', riddle: id, answer: proof.answer },
       'local',
     );

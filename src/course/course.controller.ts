@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -25,9 +26,10 @@ import { z } from 'zod';
 import { env } from '../config/env.config.js';
 import { CourseStore, deathsSchema } from './course.store.js';
 import type { Frame } from './encounter-frame.js';
-import { encounter, isBossOrder } from './encounters.js';
+import { encounter } from './encounters.js';
 import { queuePaidInvoice } from './invoice-email.js';
-import { advanced, freeIds, retryHint, winningMoves } from './quests.js';
+import { inspectPlan } from './missions.js';
+import { advanced, correctMoves, freeIds, resultNote, retryHint } from './quests.js';
 
 import { SignedServiceWebhook } from '../security/submission.guard.js';
 
@@ -41,6 +43,8 @@ const credentials = z.object({
   name: z.string().trim().min(1).max(70).optional(),
   answers: z.array(z.number().int()).max(freeIds.length).default([]),
   deaths: deathsSchema.default({}),
+  ash: z.boolean().default(false),
+  flares: z.array(z.int().min(0).max(7)).max(8).default([]),
   completionDates: z
     .array(
       z.iso
@@ -51,10 +55,21 @@ const credentials = z.object({
     .max(freeIds.length)
     .default([]),
 });
-const movesSchema = z.object({
-  moves: z.array(z.number().int().min(0).max(6)).max(8),
-  order: z.array(z.number().int()).refine(isBossOrder).optional(),
-});
+const movesSchema = (id: number) =>
+  z.object({
+    moves: z.array(z.number().int().min(0).max(6)).max(id >= 8 ? 24 : 12),
+    order: z.never().optional(),
+    owner: z.uuid().optional(),
+    revision: z.int().nonnegative().optional(),
+    flare: z.boolean().default(false),
+  });
+function requireSamePlayer(id?: string, owner?: string) {
+  if (id !== owner)
+    throw new ConflictException({
+      code: 'PLAYER_CHANGED',
+      message: 'The signed-in player changed. Reopen the game before saving.',
+    });
+}
 const cookieOptions = {
   httpOnly: true,
   secure: env.NODE_ENV === 'production',
@@ -238,7 +253,7 @@ export class CourseController {
       user = await this.store.create(email, name, hash.toString('hex'), salt);
     } else if (!user || !timingSafeEqual(hash, Buffer.from(user.hash, 'hex')))
       throw new UnauthorizedException('Check your email and password.');
-    await this.store.merge(user, answers, completionDates, deaths);
+    await this.store.merge(user, answers, completionDates, deaths, data.data.flares, data.data.ash);
     if (mode === 'login') {
       await this.store.db.run(
         'INSERT INTO login_events(learner,occurred_at) VALUES($1,$2)',
@@ -323,6 +338,19 @@ export class CourseController {
     );
     return { url: session.url };
   }
+  @Header('Cache-Control', 'private, no-store')
+  @Post('voyage')
+  async voyage(@Headers('cookie') cookie: string, @Body() input: unknown) {
+    const user = await this.store.require(sessionToken(cookie));
+    const data = z
+      .object({ owner: z.uuid().optional(), revision: z.int().nonnegative().optional() })
+      .safeParse(input);
+    if (!data.success) throw new BadRequestException();
+    requireSamePlayer(user.id, data.data.owner);
+    if (data.data.revision === undefined)
+      throw new BadRequestException('Reopen the campaign before saving.');
+    return this.store.voyage(user, input, data.data.revision);
+  }
   @Header('Cache-Control', 'private, no-store') @Get('art/prior') portrait() {
     return new StreamableFile(createReadStream(new URL('./hollow-prior.jpg', import.meta.url)), {
       type: 'image/jpeg',
@@ -340,7 +368,8 @@ export class CourseController {
     if (!data) throw new NotFoundException();
     return {
       evidence: data.evidence,
-      encounter: encounter(id),
+      encounter: encounter(id, [], learner?.voyage),
+      revision: learner?.voyage?.revision ?? 0,
       instruction: data.instruction,
     };
   }
@@ -353,9 +382,14 @@ export class CourseController {
     const learner = await this.store.learner(sessionToken(cookie));
     if (learner) await this.store.allowed(learner, id);
     else if (!freeIds.includes(id)) throw new NotFoundException();
-    const data = movesSchema.safeParse(body);
+    const data = movesSchema(id)
+      .extend({ inspect: z.array(z.int().min(0).max(5)).min(1).max(6).optional() })
+      .safeParse(body);
     if (!data.success) throw new BadRequestException();
-    return encounter(id, data.data.moves, data.data.order);
+    const frame = encounter(id, data.data.moves, learner?.voyage);
+    if (data.data.inspect)
+      frame.message = inspectPlan(id, frame, data.data.inspect, learner?.voyage);
+    return frame;
   }
   @Post('quest/:id/death') async death(
     @Headers('cookie') cookie: string,
@@ -376,23 +410,23 @@ export class CourseController {
     @Param('id') raw: string,
     @Body() body: unknown,
   ) {
-    const data = movesSchema.safeParse(body);
+    const data = movesSchema(Number(raw)).safeParse(body);
     if (!data.success) throw new BadRequestException();
     const token = sessionToken(cookie),
       user = await this.store.learner(token),
       id = Number(raw);
+    requireSamePlayer(user?.id, data.data.owner);
     if (!user && !freeIds.includes(id)) throw new NotFoundException();
+    if (user && data.data.revision === undefined)
+      throw new BadRequestException('Reopen the quest before saving.');
     const correct = user
-      ? await this.store.answer(user, id, data.data.moves, data.data.order)
-      : JSON.stringify(data.data.moves) ===
-        JSON.stringify(
-          id === 5 && data.data.order
-            ? data.data.order.map((i) => winningMoves[5][i])
-            : winningMoves[id],
-        );
+      ? await this.store.answer(user, id, data.data.moves, data.data.flare, data.data.revision)
+      : correctMoves(id, data.data.moves);
     return {
       correct,
-      explanation: correct ? advanced[id]?.lesson : retryHint(id),
+      explanation: correct
+        ? resultNote(id, user?.voyage, data.data.moves)
+        : retryHint(id, user?.voyage, data.data.moves),
       account: user ? await this.store.view(await this.store.require(token)) : null,
     };
   }

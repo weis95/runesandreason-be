@@ -1,5 +1,17 @@
-import { encounterBoards } from './boss-boards.js';
-import { guildTrials, trialAnswer } from './guild-trials.js';
+import { splitTrial, stages } from './campaign.js';
+import type { Trail } from './consequences.js';
+import { guildTrials } from './guild-trials.js';
+import {
+  evidenceFor,
+  instrument,
+  missions,
+  missionSolution,
+  missionWon,
+  parts,
+  stagesFor,
+  technicalNote,
+} from './missions.js';
+import { solution } from './workshops.js';
 export const prerequisites = [
   [],
   [0],
@@ -29,23 +41,25 @@ for (const [id, parents] of prerequisites.entries()) {
 export const guestMarkers = [1, 2, 0, 3, 1, 1, 1, 1];
 
 // Guest save markers remain compatible with the original atlas.
-export const winningMoves = [
-  [1, 2, 0],
-  [0, 2],
-  [0, 1],
-  [1, 1],
-  [0, 1, 3],
-  [1, 2, 0, 1, 0],
-  [1],
-  [0, 2],
-  [1],
-  [2],
-  [0],
-  [1],
-  [2],
-  [0],
-];
-winningMoves.push(...Array.from(guildTrials.values(), trialAnswer));
+const verdicts = [[1, 2, 0, 1], [0, 2, 1, 3], [1, 3, 0], [1, 1], [0, 1, 3], [], [0, 2, 1], [0, 2]];
+export function correctMoves(id: number, moves: number[], trail: Trail = {}) {
+  if (id >= 8) return missionWon(id, moves, trail);
+  const tail = splitTrial(id, moves);
+  if (!tail || !verdicts[id]) return false;
+  if (id === 1 && tail.join() === '0,2,1,4') return true;
+  return tail.join() === verdicts[id].join();
+}
+export const winningMoves = prerequisites.map((_, id) => {
+  if (id >= 8) return missionSolution(id);
+  const verdict = verdicts[id];
+  const boards = stages(id);
+  const proof = boards.flatMap((board, i) => {
+    const moves = solution(board);
+    if (!moves) throw new Error('Unsolvable quest ' + id);
+    return id === 5 && i === boards.length - 1 ? moves : [...moves, 6];
+  });
+  return [...proof, ...verdict];
+});
 export const advanced: Record<number, { evidence: string; instruction: string; lesson: string }> = {
   8: {
     evidence:
@@ -109,11 +123,10 @@ export const advanced: Record<number, { evidence: string; instruction: string; l
   },
   5: {
     evidence:
-      'The Hollow Prior sits behind the last gate with a bell in his lap. “Find a word of mine that breaks the law,” he says. Across the lake the ferryman is waiting for your signal.',
-    instruction:
-      'Hear five cases. Check the bell’s reasoning, judge the examiner’s test and apply the gate law to each traveler.',
+      'The Hollow Prior raises his bell. Three seals protect him. Break them before the gate falls.',
+    instruction: 'Turn his own oracle against him.',
     lesson:
-      'The right law reached the bell, yet it admitted an unmarked traveler. Checking the verdict against the law caught a mistake a keyword score rewarded. Bare palms, a faint verified mark and a blazing unverified crest tested the same rule three different ways. Across the lake the ferryman ties up at last.',
+      'You kept the false writ out of retrieval, provisioned enough capacity to serve the queue and tested the gate against four different travelers. No single sign could prove a traveler’s identity. The ferryman brings the last of the pilgrims home.',
   },
   7: {
     evidence:
@@ -126,21 +139,28 @@ export const advanced: Record<number, { evidence: string; instruction: string; l
 
 for (const trial of guildTrials.values()) {
   advanced[trial.id] = {
-    evidence: encounterBoards[trial.id]?.scene ?? trial.scene,
+    evidence: missions[trial.id][0].board.task,
     instruction: '',
     lesson: trial.lesson,
   };
 }
 
-export function retryHint(id: number) {
+export function resultNote(id: number, trail: Trail = {}, moves?: number[]) {
+  if (id >= 8 && moves)
+    return evidenceFor(id, moves, trail).at(-1)!.result + ' ' + technicalNote(id, trail);
+  const end = stagesFor(id, trail)?.at(-1)?.board;
+  return end ? end.effect + ' ' + technicalNote(id, trail) : advanced[id]?.lesson;
+}
+
+export function retryHint(id: number, trail: Trail = {}, moves: number[] = []) {
   const hints: Record<number, string> = {
-    0: 'Find the card that asks for a crossing. What did the bell read before it answered?',
+    0: 'Trace the question, source and answer. Try the current law at both tides.',
     1: 'The keeper needs the present water level and the law that applies at that level.',
-    2: 'Set both trials at flood tide. Read the rule in each ledger before predicting what the rope will do.',
+    2: 'Only the first surviving report counts. Leave a seat free by removing an unnecessary ward.',
     3: 'Read the two tablets on the stand. Are both current, and do they cover both crossing conditions?',
     4: 'Those nineteen dry crossings already have their marks. Spend your three candles where the ward has yet to prove itself.',
-    5: 'Look at the law and what the register actually verifies for this traveler.',
-    6: 'Compare the register entries. A fine-looking crest can still have an unknown signer.',
+    5: 'Look at the gate’s rulings. Which test stops the Prior while still admitting the hound and scribe?',
+    6: 'File signed evidence, isolate the unsigned writ and refuse orders outside the errand.',
     7: 'Test every door. Which two actions does the errand written on the scribe’s wrist require?',
     8: 'Tomorrow’s oaths are new. Could a mirror pass this test just by recalling the training book?',
     9: 'The keeper’s slots take tokens. A letter, a word and a token can each use a different amount of space.',
@@ -149,5 +169,6 @@ export function retryHint(id: number) {
     12: 'Set aside the safe travelers for a moment. Did the one traveler carrying a curse ever set off the bell?',
     13: 'Assume the spirit obeys the note. Which restriction would the treasury itself still enforce?',
   };
-  return guildTrials.get(id)?.hint ?? hints[id];
+  const stage = stagesFor(id, trail, moves).at(-1);
+  return stage ? instrument(stage, parts(moves).at(-1)!).hint : hints[id];
 }

@@ -1,7 +1,7 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
-  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -11,9 +11,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { env } from '../config/env.config.js';
 import { Database, type Queries } from '../database/database.js';
-import { isBossOrder } from './encounters.js';
 
-import { freeIds, gateways, guestMarkers, prerequisites, winningMoves } from './quests.js';
+import type { Save } from './crossing.js';
+import { evidenceFor, rememberDecision } from './missions.js';
+import { correctMoves, freeIds, gateways, guestMarkers, prerequisites } from './quests.js';
+import { snapshot, updateVoyage, voyageView, type RecordRow } from './voyage.js';
 
 export const deathsSchema = z.record(
   z.string().regex(/^[0-7]$/),
@@ -34,6 +36,7 @@ export interface Learner {
   hash: string;
   salt: string;
   paid: number;
+  voyage?: Save;
   checkout: string | null;
   seal: string | null;
   issued: string | null;
@@ -43,6 +46,9 @@ export class CourseStore {
   private retentionTimer?: NodeJS.Timeout;
   constructor(readonly db = new Database(env)) {}
   async onModuleInit() {
+    // Capture moves-only saves from the first edition before serving requests.
+    // In particular, keep the old experiments that have no observation trailer.
+    await this.archiveLegacy();
     await this.prune();
     this.retentionTimer = setInterval(() => {
       void this.prune().catch(() =>
@@ -151,25 +157,45 @@ export class CourseStore {
       )
     ).map((row) => row.quest);
   }
+  async archiveLegacy() {
+    const rows = await this.db.all<{ learner: string; quest: number; moves: number[] }>(
+      'SELECT learner,quest,moves FROM progress WHERE quest BETWEEN 8 AND 103 AND moves IS NOT NULL AND evidence IS NULL',
+    );
+    for (const row of rows) {
+      const evidence = evidenceFor(row.quest, row.moves, {}, true);
+      await this.db.run(
+        'UPDATE progress SET evidence=$3 WHERE learner=$1 AND quest=$2 AND evidence IS NULL AND moves=$4',
+        row.learner,
+        row.quest,
+        JSON.stringify(evidence),
+        row.moves,
+      );
+      if (row.quest === 26)
+        await this.db.run(
+          "UPDATE learners SET voyage=jsonb_set(voyage,'{mirror}',to_jsonb($2::text)) WHERE id=$1 AND NOT (voyage ? 'mirror')",
+          row.learner,
+          row.moves[0] === 2 ? 'fivefold' : 'double',
+        );
+    }
+  }
   async view(user: Learner) {
-    const rows = await this.db.all<{ quest: number; completed_at: string | null }>(
-      'SELECT quest,completed_at FROM progress WHERE learner=$1 ORDER BY quest',
+    const save =
+      (await this.db.get<{ voyage: Save }>('SELECT voyage FROM learners WHERE id=$1', user.id))
+        ?.voyage ?? {};
+    const rows = await this.db.all<RecordRow & { completed_at: string | null }>(
+      'SELECT quest,completed_at,evidence FROM progress WHERE learner=$1 ORDER BY quest',
       user.id,
     );
     const completed = rows.map((row) => row.quest);
     const completionDates: Record<number, string | null> = Object.fromEntries(
       rows.map((row) => [row.quest, row.completed_at]),
     );
-    const deathCounts: Record<number, number> = {},
-      respawnAt: Record<number, number> = {};
+    const deathCounts: Record<number, number> = {};
     for (const row of await this.db.all(
-      'SELECT quest,COUNT(*) AS deaths,MAX(died_at) AS latest FROM quest_deaths WHERE learner=$1 GROUP BY quest',
+      'SELECT quest,COUNT(*) AS deaths FROM quest_deaths WHERE learner=$1 GROUP BY quest',
       user.id,
     )) {
-      const id = Number(row.quest),
-        deadline = Number(row.latest) + 30000;
-      deathCounts[id] = Number(row.deaths);
-      if (deadline > Date.now()) respawnAt[id] = deadline;
+      deathCounts[Number(row.quest)] = Number(row.deaths);
     }
     return {
       id: user.id,
@@ -178,11 +204,50 @@ export class CourseStore {
       completed,
       completionDates,
       deathCounts,
-      respawnAt,
+      respawnAt: {},
       seal: (await this.byId(user.id))?.seal ?? null,
+      revision: save.revision ?? 0,
+      flares: save.flares ?? [],
+      voyage: user.paid ? voyageView(save, rows) : undefined,
     };
   }
-  async allowed(user: Learner, id: number, checkCooldown = true) {
+  private checkRevision(save: Save, revision: number) {
+    if ((save.revision ?? 0) !== revision)
+      throw new ConflictException({
+        code: 'SAVE_CHANGED',
+        message:
+          'Your campaign changed in another window. Reopen this scene to see the latest orders.',
+      });
+  }
+  async voyage(user: Learner, input: unknown, revision: number) {
+    if (!user.paid) throw new ForbiddenException('Guild membership required.');
+    return this.db.transaction(async (tx) => {
+      const row = await tx.get<{ voyage: Save }>(
+        'SELECT voyage FROM learners WHERE id=$1 AND paid=1 FOR UPDATE',
+        user.id,
+      );
+      if (!row) throw new ForbiddenException();
+      this.checkRevision(row.voyage, revision);
+      const rows = await tx.all<RecordRow>(
+        'SELECT quest,evidence FROM progress WHERE learner=$1 ORDER BY quest',
+        user.id,
+      );
+      const next = updateVoyage(
+        row.voyage,
+        rows.map((r) => r.quest),
+        input,
+      );
+      next.revision = revision + 1;
+      await tx.run('UPDATE learners SET voyage=$2 WHERE id=$1', user.id, JSON.stringify(next));
+      if (next.ending && !row.voyage.ending)
+        await tx.run(
+          'INSERT INTO completion_emails(learner) VALUES($1) ON CONFLICT DO NOTHING',
+          user.id,
+        );
+      return { ...voyageView(next, rows), owner: user.id };
+    });
+  }
+  async allowed(user: Learner, id: number) {
     if (!Number.isInteger(id) || !prerequisites[id]) throw new NotFoundException();
     if (!freeIds.includes(id) && !user.paid)
       throw new ForbiddenException('Join the guild to enter this constellation.');
@@ -194,23 +259,9 @@ export class CourseStore {
       );
     if (!prerequisites[id].every((p) => done.includes(p)))
       throw new ForbiddenException('Complete the preceding quests first.');
-    if (checkCooldown) {
-      const latest = (
-        await this.db.get(
-          'SELECT MAX(died_at) AS latest FROM quest_deaths WHERE learner=$1 AND quest=$2',
-          user.id,
-          id,
-        )
-      )?.latest;
-      if (latest !== null && latest !== undefined && Number(latest) + 30000 > Date.now())
-        throw new HttpException(
-          'You have fallen. Wait for the 30-second respawn cooldown before trying this quest again.',
-          429,
-        );
-    }
   }
   async death(user: Learner, id: number, event: string, at?: string) {
-    await this.allowed(user, id, false);
+    await this.allowed(user, id);
     const parsed = z.uuid().safeParse(event);
     if (!parsed.success) throw new BadRequestException('Enter a valid death event UUID.');
     await this.db.run(
@@ -221,17 +272,39 @@ export class CourseStore {
       at ? Math.min(Date.now(), Date.parse(at)) : Date.now(),
     );
   }
-  async answer(user: Learner, id: number, moves: number[], order: number[] = [0, 1, 2, 3, 4]) {
+  async answer(user: Learner, id: number, moves: number[], flare = false, revision?: number) {
     await this.allowed(user, id);
-    if (!isBossOrder(order))
-      throw new BadRequestException('Boss order must contain each trial from 0 to 4 exactly once.');
-    const expected = id === 5 ? order.map((i) => winningMoves[5][i]) : winningMoves[id];
-    if (JSON.stringify(moves) !== JSON.stringify(expected)) return false;
-    await this.db.transaction(async (tx) => {
-      await tx.get('SELECT id FROM learners WHERE id=$1 FOR UPDATE', user.id);
+    return this.db.transaction(async (tx) => {
+      const row = await tx.get<{ voyage: Save }>(
+        'SELECT voyage FROM learners WHERE id=$1 FOR UPDATE',
+        user.id,
+      );
+      if (!row) throw new UnauthorizedException();
+      const save = row.voyage;
+      if (revision !== undefined) this.checkRevision(save, revision);
+      if (!correctMoves(id, moves, save)) return false;
       await this.complete(tx, user.id, id, new Date().toISOString(), true);
+      if (id >= 8)
+        await tx.run(
+          'UPDATE progress SET moves=$3,evidence=$4 WHERE learner=$1 AND quest=$2',
+          user.id,
+          id,
+          moves,
+          JSON.stringify(evidenceFor(id, moves, save)),
+        );
+      if (save.turns?.length) save.tide = snapshot(save);
+      const flares = new Set(save.flares);
+      if (flare) flares.add(id);
+      else flares.delete(id);
+      save.flares = [...flares].sort((a, b) => a - b);
+      if (id >= 8) rememberDecision(save, id, moves);
+      if (id === 5) save.ash = moves.slice(3, 5).includes(4);
+      if (id === 34) save.widePool = moves[0] === 2;
+      if (id === 26) save.mirror = moves[0] === 2 ? 'fivefold' : 'double';
+      save.revision = (save.revision ?? 0) + 1;
+      await tx.run('UPDATE learners SET voyage=$2 WHERE id=$1', user.id, JSON.stringify(save));
+      return true;
     });
-    return true;
   }
   private async complete(
     tx: Queries,
@@ -240,7 +313,7 @@ export class CourseStore {
     completedAt: string | null,
     graded = false,
   ) {
-    const inserted = await tx.run(
+    await tx.run(
       'INSERT INTO progress(learner,quest,completed_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
       learner,
       id,
@@ -253,28 +326,25 @@ export class CourseStore {
         new Date().toISOString().slice(0, 10),
         learner,
       );
-    if (inserted)
-      await tx.run(
-        `INSERT INTO completion_emails(learner)
-      SELECT learner FROM progress WHERE learner=$1 AND quest BETWEEN 0 AND $2
-      GROUP BY learner HAVING COUNT(*)=$3 ON CONFLICT DO NOTHING`,
-        learner,
-        prerequisites.length - 1,
-        prerequisites.length,
-      );
   }
   async merge(
     user: Learner,
     answers: number[],
     completionDates: (string | null)[] = [],
     deaths: Record<string, { event: string; at: string }[]> = {},
+    flares: number[] = [],
+    ash = false,
   ) {
     const parsed = deathsSchema.safeParse(deaths);
     if (!parsed.success)
       throw new BadRequestException('Enter valid guest death events for quests 0 to 7.');
     if (!answers.length && !Object.keys(parsed.data).length) return;
     await this.db.transaction(async (tx) => {
-      await tx.get('SELECT id FROM learners WHERE id=$1 FOR UPDATE', user.id);
+      const saved = await tx.get<{ voyage: Save }>(
+        'SELECT voyage FROM learners WHERE id=$1 FOR UPDATE',
+        user.id,
+      );
+      const imported: number[] = [];
       const done = new Set(
         (await tx.all('SELECT quest FROM progress WHERE learner=$1', user.id)).map(
           (row) => row.quest,
@@ -283,8 +353,18 @@ export class CourseStore {
       for (const [index, id] of freeIds.entries()) {
         if (answers[index] === guestMarkers[index] && prerequisites[id].every((p) => done.has(p))) {
           await this.complete(tx, user.id, id, completionDates[index] ?? null);
+          if (!done.has(id)) imported.push(id);
           done.add(id);
         }
+      }
+      if (saved && imported.length) {
+        const save = saved.voyage;
+        if (imported.includes(5)) save.ash = ash;
+        save.flares = [
+          ...new Set([...(save.flares ?? []), ...imported.filter((id) => flares.includes(id))]),
+        ];
+        save.revision = (save.revision ?? 0) + 1;
+        await tx.run('UPDATE learners SET voyage=$2 WHERE id=$1', user.id, JSON.stringify(save));
       }
       const events = Object.entries(parsed.data).flatMap(([quest, rows]) =>
         rows.map(({ event, at }) => ({ quest: Number(quest), event, died_at: Date.parse(at) })),

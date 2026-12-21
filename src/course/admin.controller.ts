@@ -23,7 +23,7 @@ import { beginPasskey, finishPasskey } from './owner-passkey.js';
 import { digest, idleMs, recordOwnerEvent } from './owner-setup.js';
 
 import { encounter } from './encounters.js';
-import { advanced, retryHint, winningMoves } from './quests.js';
+import { advanced, correctMoves, resultNote, retryHint, winningMoves } from './quests.js';
 import { WriteLimit } from './write-limit.js';
 
 const sessionToken = (cookie = '') =>
@@ -108,15 +108,15 @@ export class AdminController {
           .min(0)
           .max(winningMoves.length - 1),
         action: z.enum(['open', 'play', 'answer']),
-        moves: z.array(z.number().int().min(0).max(6)).max(8),
+        moves: z.array(z.number().int().min(0).max(6)).max(24),
       })
       .safeParse(body);
     if (!input.success) throw new BadRequestException();
     const { id, action, moves } = input.data;
     const lesson = advanced[id];
     if (action === 'answer') {
-      const correct = JSON.stringify(moves) === JSON.stringify(winningMoves[id]);
-      return { correct, message: correct ? lesson?.lesson : retryHint(id) };
+      const correct = correctMoves(id, moves);
+      return { correct, message: correct ? resultNote(id, {}, moves) : retryHint(id, {}, moves) };
     }
     if (!lesson) return {};
     return {

@@ -7,27 +7,28 @@ import { invoiceLetter } from './invoice-email.js';
 
 const support = 'support@runeandreason.com';
 
-function completionLetter(name: string) {
+function completionLetter(name: string, firstEnding?: string) {
   const text = [
     `Well earned, ${name}.`,
-    'You began beside the black water, with a ferryman waiting and an oracle whose word needed checking. Now every rune in all seven constellations bears your mark. Congratulations on completing Rune & Reason.',
-    'Along the way you learned to trace an answer to its sources, judge the evidence a model receives, and decide when to trust its verdict. Those skills are yours to carry beyond the observatory.',
-    'Before you hang up your lantern, we would love to hear from you. Which quest made something click? Where did the trail grow hard to follow?',
-    `Reply to this email or write to ${support}. We read your feedback as we shape the next quests.`,
-    'Until our paths cross again,\nThe Lantern Guild at Rune & Reason',
+    'Mara first caught your sleeve when a bell told the ferryman it was safe to row. You questioned that signal, earned all 104 stars and brought the rescue to an end.',
+    firstEnding ? `Your first ending was “${firstEnding}”.` : 'Your first ending is recorded.',
+    'Which piece of evidence changed your mind? Reply and tell us about the moment you trusted a witness over the oracle, or a puzzle that left you lost.',
+    'There are three endings to find. Change a plan or replay a quest to see what the crew can do differently. You keep your stars and recorded endings.',
+    `Return to the river at ${new URL('/', env.SITE_URL).href}`,
+    'The Lantern Guild at Rune & Reason\n' + support,
   ].join('\n\n');
-  return { subject: 'All seven constellations bear your mark', text };
+  return { subject: 'Your first rescue is in the logbook', text };
 }
 
 const emblem = readFileSync(new URL('./guild-lantern.png', import.meta.url)).toString('base64');
 
 function guildLetter(name: string) {
-  const subject = 'A lantern has been lit for you';
+  const subject = 'Welcome to the Lantern Guild';
   const lines = [
     `Welcome to the Lantern Guild, ${name}.`,
-    'There’s a hook beside the observatory door where the keeper hangs a lantern for each traveler. Tonight, one of them is yours.',
-    'Thank you for joining us. Six guild constellations now lie within reach. In the Atlas, look for a rune marked with a triangle. Clear its quest to open the road it guards.',
-    'When you reach the Echo Library, ask the archivist which page the oracle actually read. Even a prophecy ought to have a source.',
+    'Your membership opens 96 quests across six constellations. In the Inference Atlas, clear a gateway marked with a triangle to enter its constellation. Gateways you already cleared count too.',
+    'Name your boat and choose a keeper. Across the river, six bosses and six cases that connect the constellations await you. Check your field journal to see what your decisions changed.',
+    'When you have earned all 104 stars, take two boats into the final storm. What you did upstream will shape the rescue.',
   ];
   const url = new URL('/', env.SITE_URL).href;
   const signoff = 'The Lantern Keeper, Rune & Reason';
@@ -39,7 +40,7 @@ function guildLetter(name: string) {
       .replaceAll('"', '&quot;');
   return {
     subject,
-    text: [...lines, 'Return to the Atlas: ' + url, signoff, support].join('\n\n'),
+    text: [...lines, 'Return to the Atlas at ' + url, signoff, support].join('\n\n'),
     html: `<div style="background:#131819;color:#eee8db;padding:24px;font:16px/1.6 Georgia,serif"><div style="max-width:500px;margin:auto">
       <div align="center" style="text-align:center"><img src="cid:guild-lantern" width="104" height="104" alt="The golden lantern seal of the guild" /></div>
       <h1 style="font-size:28px;color:#edcc90">${subject}</h1>
@@ -173,7 +174,7 @@ export class CompletionMailer {
             ? invoiceLetter(id, String(job.number), String(job.pdf), emblem)
             : queue === 'guild_welcomes'
               ? guildLetter(learner!.name)
-              : completionLetter(learner!.name)),
+              : completionLetter(learner!.name, learner!.voyage?.endings?.[0])),
         }),
         signal: AbortSignal.timeout(10000),
       });

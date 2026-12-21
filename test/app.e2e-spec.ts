@@ -6,15 +6,28 @@ import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { env } from '../src/config/env.config.js';
+import type { Trail } from '../src/course/consequences.js';
 import { CourseStore } from '../src/course/course.store.js';
 import type { Frame } from '../src/course/encounter-frame.js';
+import { missionSolution, rememberDecision } from '../src/course/missions.js';
 import { issueSetup } from '../src/course/owner-setup.js';
+import { winningMoves } from '../src/course/quests.js';
 import { SubmissionGuard } from '../src/security/submission.guard.js';
 import { testStore } from './database.js';
 import { testPasskey } from './passkey.js';
 
 const accountOf = (response: { body: unknown }) =>
   (response.body as { account: Awaited<ReturnType<CourseStore['view']>> }).account;
+
+async function cursor(client: ReturnType<typeof request.agent>) {
+  const account = accountOf(await client.get('/course/me').expect(200));
+  return { owner: account.id, revision: account.revision };
+}
+
+async function writeFor(client: ReturnType<typeof request.agent>) {
+  const current = await cursor(client);
+  return (path: string, body: object) => client.post(path).send({ ...body, ...current });
+}
 
 describe('rune-and-reason-be (e2e)', () => {
   let app: INestApplication<App>;
@@ -97,14 +110,13 @@ describe('rune-and-reason-be (e2e)', () => {
     await preview('laerred_session=' + (await store.session(learner.id))).expect(401);
     await preview(cookie)
       .expect(201)
-      .expect((r) =>
-        expect((r.body as { encounter: Frame }).encounter.actions.length).toBeGreaterThan(0),
-      );
+      .expect((r) => expect((r.body as { encounter: Frame }).encounter.mission?.total).toBe(3));
     await overview()
       .expect(200)
       .expect('Cache-Control', 'private, no-store')
       .expect((r) => {
         const data = r.body as { users: { learners: { reference: string }[] } };
+        expect(data).not.toHaveProperty('visitors');
         expect(data.users.learners.map((account) => account.reference)).toContain(
           learner.id.slice(0, 13),
         );
@@ -147,6 +159,201 @@ describe('rune-and-reason-be (e2e)', () => {
     );
   });
 
+  it('saves the ship, bridge and finale with the correct payer and preserves earned stars', async () => {
+    const client = request.agent(app.getHttpServer());
+    const store = app.get(CourseStore);
+    const email = 'ridge@example.test';
+    const choose = { type: 'choose', key: 'tide0', value: 1, boat: 'Daybreak' };
+    await client.post('/course/voyage').send(choose).expect(401);
+    await client
+      .post('/course/auth/register')
+      .send({ email, name: 'Mara', password: 'example-password' })
+      .expect(201);
+    const id = (await store.byEmail(email))!.id;
+    await (await writeFor(client))('/course/voyage', { ...choose }).expect(403);
+    await store.db.run('UPDATE learners SET paid=1 WHERE id=$1', id);
+    const first = await cursor(client);
+    await client
+      .post('/course/voyage')
+      .send({ ...choose, ...first, owner: randomUUID() })
+      .expect(409);
+    await client
+      .post('/course/quest/0')
+      .send({ ...first, owner: randomUUID(), moves: winningMoves[0] })
+      .expect(409);
+    expect(await store.progress(id)).toEqual([]);
+    await client
+      .post('/course/voyage')
+      .send({ ...choose, ...first })
+      .expect(201);
+    await client
+      .post('/course/voyage')
+      .send({ ...choose, ...first, boat: 'Too late' })
+      .expect(409);
+    await client
+      .post('/course/quest/0')
+      .send({ ...first, moves: winningMoves[0] })
+      .expect(409);
+    await (await writeFor(client))('/course/voyage', { ...choose, key: 'guild28' }).expect(403);
+    await (await writeFor(client))('/course/voyage', { type: 'rescue', key: 'survey' }).expect(403);
+    const bridge = { type: 'bridge', key: 14031, moves: [0, 1, 2] };
+    await (await writeFor(client))('/course/voyage', { ...bridge }).expect(403);
+    await store.db.run('INSERT INTO progress(learner,quest) SELECT $1, generate_series(0,103)', id);
+    await (await writeFor(client))('/course/voyage', { ...bridge, moves: [1] }).expect(400);
+    await (await writeFor(client))('/course/voyage', { ...bridge }).expect(201);
+    await (await writeFor(client))('/course/voyage', { type: 'rescue', key: 'count' }).expect(400);
+    for (const key of [
+      'listenMill',
+      'listenHill',
+      'listenReed',
+      'west',
+      'scout',
+      'signal',
+      'grey',
+      'carry',
+      'mill',
+      'night',
+      'count',
+    ])
+      await (
+        await writeFor(client)
+      )('/course/voyage', {
+        type: 'rescue',
+        key,
+        proof: key === 'night' ? [0, 2, 1, 2] : key === 'count' ? [3, 1] : undefined,
+      }).expect(201);
+    await client
+      .get('/course/me')
+      .expect(200)
+      .expect((r) =>
+        expect(r.body).toMatchObject({
+          account: {
+            voyage: { boat: 'Daybreak', ending: 'The light on shore', finale: { boats: 0 } },
+          },
+        }),
+      );
+    expect(await store.progress(id)).toHaveLength(104);
+  });
+  it('carries one save from the first bell through all 104 quests with Forge last', async () => {
+    const store = app.get(CourseStore);
+    const client = request.agent(app.getHttpServer());
+    const profile = {
+      email: 'voyage-keeper@example.test',
+      name: 'Keeper',
+      password: 'example-password',
+    };
+    const fresh = accountOf(await client.post('/course/auth/register').send(profile).expect(201));
+    let revision = fresh.revision;
+    async function order(command: object) {
+      const response = await client
+        .post('/course/voyage')
+        .send({ ...command, owner: fresh.id, revision })
+        .expect(201);
+      revision = (response.body as { revision: number }).revision;
+    }
+    const submit = async (q: number, moves = winningMoves[q]) => {
+      const response = await client
+        .post('/course/quest/' + q)
+        .send({ moves, owner: fresh.id, revision, flare: q === 14 })
+        .expect(201);
+      expect(response.body).toMatchObject({ correct: true });
+      revision = accountOf(response).revision;
+      return accountOf(response);
+    };
+    for (const id of [0, 1, 6, 2, 7, 3, 4, 5]) await submit(id);
+    await store.db.run('UPDATE learners SET paid=1 WHERE id=$1', fresh.id);
+    await order({ type: 'choose', key: 'tide0', boat: 'Morning', value: 0 });
+    let account = accountOf(await client.get('/course/me').expect(200));
+    const trail: Trail = { flares: [14] };
+    for (const root of [13, 12, 11, 10, 9, 8]) {
+      const first = 14 + (root - 8) * 15;
+      for (const q of [root, ...Array.from({ length: 15 }, (_, i) => first + i)]) {
+        expect(account.voyage?.finale).toBeUndefined();
+        if (q === 15) {
+          const rehearsal = await client
+            .post('/course/quest/15/play')
+            .send({ moves: [], inspect: [1, 1, 1, 0] })
+            .expect(201);
+          expect((rehearsal.body as Frame).message).toContain('Noon');
+          expect(await store.progress(fresh.id)).not.toContain(15);
+        }
+        trail.choices = account.voyage?.choices;
+        const moves = missionSolution(q, trail);
+        account = await submit(q, moves);
+        rememberDecision(trail, q, moves);
+      }
+      const chapter = 13 - root;
+      expect(account.voyage?.decisions.filter((d) => d.boss !== undefined)).toHaveLength(
+        chapter + 1,
+      );
+      expect(account.voyage?.decisions.filter((d) => d.threshold !== undefined)).toHaveLength(
+        Math.min(6, chapter + 2),
+      );
+      await order({ type: 'choose', key: 'guild' + (first + 14), value: chapter % 2 });
+    }
+    expect(account.completed).toHaveLength(104);
+    const letters = () =>
+      store.db.all(
+        'SELECT sent_at::int AS sent_at FROM completion_emails WHERE learner=$1',
+        fresh.id,
+      );
+    expect(await letters()).toEqual([]);
+    expect(account.voyage?.links).toHaveLength(6);
+    expect(account.voyage?.finale?.used).toBe(0);
+    expect(Object.keys(account.voyage!.records)).toHaveLength(96);
+    expect(account.voyage?.records[28]).toHaveLength(3);
+    const replay = await submit(26, [2, 1]);
+    expect(replay.completionDates[26]).toEqual(account.completionDates[26]);
+    expect(replay.voyage?.records[26][0].choice).toContain('Fivefold');
+    expect(replay.seal).toBe(account.seal);
+    expect(replay.flares).toEqual([14]);
+    expect(replay.voyage?.records[14][0].technical).toContain('self-supervised training');
+    const changed = await client
+      .post('/course/quest/28/play')
+      .send({ moves: winningMoves[28].slice(0, winningMoves[28].indexOf(6) + 1) })
+      .expect(201);
+    expect((changed.body as Frame).mission?.index).toBe(1);
+    expect(replay.voyage?.records[28]).toEqual(account.voyage?.records[28]);
+    for (const key of [
+      'listenMill',
+      'listenHill',
+      'listenReed',
+      trail.decisions?.[38] === trail.decisions?.[54] ? 'west' : 'east',
+      'scout',
+      'repair',
+      'signal',
+      'grey',
+      'lift',
+      'mill',
+      'night',
+      'count',
+    ])
+      await order({
+        type: 'rescue',
+        key,
+        proof:
+          key === 'repair'
+            ? [0, 1, trail.decisions?.[38] === trail.decisions?.[54] ? 4 : 2, 3]
+            : key === 'night'
+              ? [0, 2, 2, 1]
+              : key === 'count'
+                ? [0, trail.decisions?.[38] === trail.decisions?.[54] ? 1 : 4]
+                : undefined,
+      });
+    const restored = accountOf(await client.get('/course/me').expect(200));
+    expect(restored.voyage?.ending).toBe('The last shift');
+    expect(await letters()).toEqual([{ sent_at: null }]);
+    await store.db.run('UPDATE completion_emails SET sent_at=1 WHERE learner=$1', fresh.id);
+    await order({ type: 'rescue', key: 'rewind' });
+    await order({
+      type: 'rescue',
+      key: 'count',
+      proof: [0, trail.decisions?.[38] === trail.decisions?.[54] ? 1 : 4],
+    });
+    expect(await letters()).toEqual([{ sent_at: 1 }]);
+    expect(restored.voyage?.boat).toBe('Morning');
+    expect(restored.voyage?.choices.guild28).toBe(1);
+  }, 30000);
   it('plays all guild boss controls through the API and saves only winning verdicts', async () => {
     const client = request.agent(app.getHttpServer());
     const email = 'boss-trials@example.test';
@@ -157,14 +364,7 @@ describe('rune-and-reason-be (e2e)', () => {
     const store = app.get(CourseStore);
     const owner = (await store.byEmail(email))!.id;
     await store.db.run('UPDATE learners SET paid=1 WHERE id=$1', owner);
-    for (const [id, tools, verdict] of [
-      [28, [1], 1],
-      [43, [2, 0], 0],
-      [58, [2, 1], 1],
-      [73, [0, 0], 0],
-      [88, [1], 1],
-      [103, [0], 0],
-    ] as const) {
+    for (const id of [28, 43, 58, 73, 88, 103]) {
       const path = '/course/quest/' + id;
       await client.get(path).expect(403);
       for (const parent of [id - 2, id - 1])
@@ -174,29 +374,29 @@ describe('rune-and-reason-be (e2e)', () => {
       await store.db.run('INSERT INTO progress(learner,quest) VALUES($1,$2)', owner, gateway);
       const start = await client.get(path).expect(200);
       let frame = (start.body as { encounter: Frame }).encounter;
-      for (const tool of tools) {
-        const response = await client
-          .post(path + '/play')
-          .send({ moves: frame.actions[tool].moves })
-          .expect(201);
-        frame = response.body as Frame;
-      }
-      const judgment = (
-        await client
-          .post(path + '/play')
-          .send({ moves: frame.actions.at(-1)!.moves })
+      expect(frame.mission?.total).toBe(3);
+      const moves = winningMoves[id];
+      for (const [i, move] of moves.entries()) {
+        if (move !== 6) continue;
+        const prefix = moves.slice(0, i + 1);
+        frame = (
+          await client
+            .post(path + '/play')
+            .send({ moves: prefix })
+            .expect(201)
+        ).body as Frame;
+        expect(frame.mission?.prefix).toEqual(prefix);
+        await (
+          await writeFor(client)
+        )(path, { moves: prefix })
           .expect(201)
-      ).body as Frame;
-      expect(judgment.phase).toBe(1);
-      await client
-        .post(path)
-        .send({ moves: judgment.actions[1 - verdict].moves })
-        .expect(201)
-        .expect((r) => expect(r.body).toMatchObject({ correct: false }));
+          .expect((r) => expect(r.body).toMatchObject({ correct: false }));
+      }
+      expect(frame.mission?.index).toBe(2);
       expect(await store.progress(owner)).not.toContain(id);
-      await client
-        .post(path)
-        .send({ moves: judgment.actions[verdict].moves })
+      await (
+        await writeFor(client)
+      )(path, { moves })
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ correct: true }));
       expect(await store.progress(owner)).toContain(id);
@@ -395,6 +595,12 @@ describe('rune-and-reason-be (e2e)', () => {
       env.RECOVERY_FROM = originalFrom;
     }
   });
+  it('has no visitor or campaign collection routes', async () => {
+    const client = request(app.getHttpServer());
+    await client.post('/course/analytics/view').send({}).expect(404);
+    await client.post('/course/analytics/campaign').send({}).expect(404);
+  });
+
   it('GET /health', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
     expect(res.body).toMatchObject({ status: 'ok', service: 'rune-and-reason-be' });
@@ -421,10 +627,7 @@ describe('rune-and-reason-be (e2e)', () => {
     await client.get('/course/quest/3').expect(200);
     await client.post('/course/quest/3/play').send({ moves: [] }).expect(201);
     await client.get('/course/art/prior').expect(200);
-    await client
-      .post('/course/quest/5')
-      .send({ moves: [0] })
-      .expect(403);
+    await (await writeFor(client))('/course/quest/5', { moves: [0] }).expect(403);
     const originalKey = env.STRIPE_SECRET_KEY;
     const originalPrice = env.STRIPE_PRICE_ID;
     env.STRIPE_PRICE_ID = 'price_example';
@@ -492,28 +695,19 @@ describe('rune-and-reason-be (e2e)', () => {
       for (let id = 8; id <= 13; id++)
         await client.get('/course/quest/' + id).expect([9, 11].includes(id) ? 200 : 403);
       await client.get('/course/quest/5').expect(403);
-      await client
-        .post('/course/quest/3')
-        .send({ moves: [0] })
+      await (
+        await writeFor(client)
+      )('/course/quest/3', { moves: [0] })
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ correct: false }));
-      await client
-        .post('/course/quest/3')
-        .send({ moves: [1, 1] })
-        .expect(201);
-      await client
-        .post('/course/quest/4')
-        .send({ moves: [0, 1, 3] })
-        .expect(201);
-      await client
-        .post('/course/quest/7')
-        .send({ moves: [0, 2] })
-        .expect(201);
+      await (await writeFor(client))('/course/quest/3', { moves: winningMoves[3] }).expect(201);
+      await (await writeFor(client))('/course/quest/4', { moves: winningMoves[4] }).expect(201);
+      await (await writeFor(client))('/course/quest/7', { moves: winningMoves[7] }).expect(201);
       await client
         .get('/course/quest/5')
         .expect(200)
         .expect((r) => {
-          expect(r.body).toMatchObject({ encounter: { phase: 0, title: 'Seal of witness' } });
+          expect(r.body).toMatchObject({ encounter: { phase: 0, title: 'I · Corruption' } });
           expect(JSON.stringify(r.body)).not.toContain('win":');
         });
       await client
@@ -523,13 +717,12 @@ describe('rune-and-reason-be (e2e)', () => {
         .expect((r) => expect(r.body).toMatchObject({ phase: 0 }));
       await client
         .post('/course/quest/5/play')
-        .send({ moves: [1] })
+        .send({ moves: winningMoves[5].slice(0, 3) })
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ phase: 1 }));
-      const final = await client
-        .post('/course/quest/5')
-        .send({ moves: [1, 2, 0, 1, 0] })
-        .expect(201);
+      const final = await (
+        await writeFor(client)
+      )('/course/quest/5', { moves: winningMoves[5] }).expect(201);
       const {
         account: { seal },
       } = final.body as { account: { seal: string } };
@@ -553,16 +746,8 @@ describe('rune-and-reason-be (e2e)', () => {
   });
   it('grades all eight guest encounters and merges a named certificate without membership', async () => {
     const guest = request.agent(app.getHttpServer());
-    for (const [id, moves] of [
-      [0, [1, 2, 0]],
-      [1, [0, 2]],
-      [2, [0, 1]],
-      [6, [1]],
-      [3, [1, 1]],
-      [4, [0, 1, 3]],
-      [7, [0, 2]],
-      [5, [1, 2, 0, 1, 0]],
-    ] as const) {
+    for (const id of [0, 1, 2, 6, 3, 4, 7, 5]) {
+      const moves = winningMoves[id];
       if ([3, 4, 7, 5].includes(id)) {
         await guest.get('/course/quest/' + id).expect(200);
         await guest
@@ -588,10 +773,9 @@ describe('rune-and-reason-be (e2e)', () => {
     const { account } = result.body as { account: { seal: string } };
     expect(account).toMatchObject({ paid: false, completed: [0, 1, 2, 3, 4, 5, 6, 7] });
     expect(account.seal).toBeNull();
-    const graded = await guest
-      .post('/course/quest/5')
-      .send({ moves: [1, 2, 0, 1, 0] })
-      .expect(201);
+    const graded = await (
+      await writeFor(guest)
+    )('/course/quest/5', { moves: winningMoves[5] }).expect(201);
     await guest.get('/course/certificate/' + accountOf(graded).seal).expect(200);
   });
   it('keeps separate authentication budgets for learners behind one frontend', async () => {
@@ -624,24 +808,23 @@ describe('rune-and-reason-be (e2e)', () => {
       .expect((r) =>
         expect(r.body).toMatchObject({ account: { completed: [], completionDates: {} } }),
       );
-    await client
-      .post('/course/quest/0')
-      .send({ moves: [] })
+    await (
+      await writeFor(client)
+    )('/course/quest/0', { moves: [] })
       .expect(201)
       .expect((r) => expect(r.body).toMatchObject({ account: { completionDates: {} } }));
     const before = Date.now();
-    const first = await client
-      .post('/course/quest/0')
-      .send({ moves: [1, 2, 0] })
-      .expect(201);
+    const first = await (
+      await writeFor(client)
+    )('/course/quest/0', { moves: winningMoves[0] }).expect(201);
     const date = (first.body as { account: { completionDates: Record<number, string> } }).account
       .completionDates[0];
     expect(new Date(date).toISOString()).toBe(date);
     expect(Date.parse(date)).toBeGreaterThanOrEqual(before);
     expect(Date.parse(date)).toBeLessThanOrEqual(Date.now());
-    await client
-      .post('/course/quest/0')
-      .send({ moves: [1, 2, 0] })
+    await (
+      await writeFor(client)
+    )('/course/quest/0', { moves: winningMoves[0] })
       .expect(201)
       .expect((r) => expect(r.body).toMatchObject({ account: { completionDates: { 0: date } } }));
     await client
@@ -687,9 +870,9 @@ describe('rune-and-reason-be (e2e)', () => {
       })
       .expect(201)
       .expect((r) => expect(r.body).toMatchObject({ account: { completionDates: expected } }));
-    await client
-      .post('/course/quest/1')
-      .send({ moves: [0, 2] })
+    await (
+      await writeFor(client)
+    )('/course/quest/1', { moves: winningMoves[1] })
       .expect(201)
       .expect((r) => expect(r.body).toMatchObject({ account: { completionDates: expected } }));
   });
@@ -718,7 +901,7 @@ describe('rune-and-reason-be (e2e)', () => {
     }
     expect(await app.get(CourseStore).byEmail('journal-invalid@example.test')).toBeUndefined();
   });
-  it('authenticates and deduplicates death reports, enforcing cooldown on GET, play, and answers', async () => {
+  it('authenticates and deduplicates death reports, allowing instant retries on GET, play, and answers', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime('2026-12-10T09:00:00.000Z');
     try {
@@ -738,9 +921,9 @@ describe('rune-and-reason-be (e2e)', () => {
       await client.post('/course/quest/5/death').send({ event }).expect(403);
       await client.post('/course/quest/104/death').send({ event }).expect(404);
       await client.post('/course/quest/3/death').send({ event: 'invalid' }).expect(400);
-      await client
-        .post('/course/quest/3')
-        .send({ moves: [] })
+      await (
+        await writeFor(client)
+      )('/course/quest/3', { moves: [] })
         .expect(201)
         .expect((r) => expect(accountOf(r).deathCounts).toEqual({}));
       await client
@@ -750,7 +933,7 @@ describe('rune-and-reason-be (e2e)', () => {
         .expect((r) =>
           expect(accountOf(r)).toMatchObject({
             deathCounts: { 3: 1 },
-            respawnAt: { 3: now + 30000 },
+            respawnAt: {},
             completed: [0, 1, 2],
             seal: null,
           }),
@@ -763,20 +946,12 @@ describe('rune-and-reason-be (e2e)', () => {
         .expect((r) =>
           expect(accountOf(r)).toMatchObject({
             deathCounts: { 3: 1 },
-            respawnAt: { 3: now + 30000 },
+            respawnAt: {},
           }),
         );
-      await client
-        .get('/course/quest/3')
-        .expect(429)
-        .expect((r) =>
-          expect((r.body as { message: string }).message).toContain('respawn cooldown'),
-        );
-      await client.post('/course/quest/3/play').send({ moves: [] }).expect(429);
-      await client
-        .post('/course/quest/3')
-        .send({ moves: [1, 1] })
-        .expect(429);
+      await client.get('/course/quest/3').expect(200);
+      await client.post('/course/quest/3/play').send({ moves: [] }).expect(201);
+      await (await writeFor(client))('/course/quest/3', { moves: winningMoves[3] }).expect(201);
       await client.get('/course/quest/4').expect(200);
       vi.setSystemTime(now + 30000);
       await client
@@ -785,16 +960,16 @@ describe('rune-and-reason-be (e2e)', () => {
         .expect((r) => expect(accountOf(r).respawnAt).toEqual({}));
       await client.get('/course/quest/3').expect(200);
       await client.post('/course/quest/3/play').send({ moves: [] }).expect(201);
-      await client
-        .post('/course/quest/3')
-        .send({ moves: [1, 1] })
+      await (
+        await writeFor(client)
+      )('/course/quest/3', { moves: winningMoves[3] })
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ correct: true }));
     } finally {
       vi.useRealTimers();
     }
   });
-  it('imports guest deaths on registration and login independently of completion, with active cooldown', async () => {
+  it('imports guest deaths on registration and login independently of completion, without blocking a replay', async () => {
     const client = request.agent(app.getHttpServer());
     const profile = {
       email: 'import-deaths@example.test',
@@ -812,7 +987,7 @@ describe('rune-and-reason-be (e2e)', () => {
         expect(accountOf(r)).toMatchObject({
           completed: [],
           deathCounts: { 0: 1, 5: 1 },
-          respawnAt: { 0: Date.parse(at) + 30000 },
+          respawnAt: {},
         }),
       );
     await client
@@ -820,10 +995,7 @@ describe('rune-and-reason-be (e2e)', () => {
       .send({ ...profile, deaths })
       .expect(201)
       .expect((r) => expect(accountOf(r).deathCounts).toEqual({ 0: 1, 5: 1 }));
-    await client
-      .post('/course/quest/0')
-      .send({ moves: [1, 2, 0] })
-      .expect(429);
+    await (await writeFor(client))('/course/quest/0', { moves: winningMoves[0] }).expect(201);
   });
   it('rejects invalid guest death keys, UUIDs, UTC dates, future timestamps, and array sizes before auth', async () => {
     const client = request(app.getHttpServer()),
@@ -852,74 +1024,43 @@ describe('rune-and-reason-be (e2e)', () => {
     }
     expect(await app.get(CourseStore).byEmail('invalid-deaths@example.test')).toBeUndefined();
   });
-  it('supports shuffled boss play and full-sequence grading for guests and accounts', async () => {
+  it('grades all three seals for guests and accounts, rejecting old quizzes and invalid moves', async () => {
     const guest = request(app.getHttpServer()),
-      order = [4, 2, 3, 0, 1],
-      moves = [0, 0, 1, 1, 2];
-    await guest
-      .get('/course/quest/5')
-      .expect(200)
-      .expect((r) =>
-        expect(r.body).toMatchObject({
-          encounter: {
-            title: 'Seal of witness',
-            order: [0, 1, 2, 3, 4],
-            failed: false,
-          },
-        }),
-      );
+      moves = winningMoves[5];
+    for (const phase of [0, 1, 2]) {
+      await guest
+        .post('/course/quest/5/play')
+        .send({ moves: moves.slice(0, phase * 3) })
+        .expect(201)
+        .expect((r) => expect(r.body).toMatchObject({ phase, workshop: true, failed: false }));
+    }
     await guest
       .post('/course/quest/5/play')
-      .send({ moves: [], order })
+      .send({ moves: [0, 1, 6] })
       .expect(201)
-      .expect((r) =>
-        expect(r.body).toMatchObject({
-          order,
-          phase: 0,
-          failed: false,
-          lines: [expect.stringContaining('The Prior steps under the arch')],
-        }),
-      );
-    await guest
-      .post('/course/quest/5/play')
-      .send({ moves: [1], order })
-      .expect(201)
-      .expect((r) => expect(r.body).toMatchObject({ order, phase: 0, failed: true }));
-    await guest
-      .post('/course/quest/5/play')
-      .send({ moves: moves.slice(0, 4), order })
-      .expect(201)
-      .expect((r) => {
-        const frame = r.body as Frame;
-        expect(frame.title).toBe('Seal of judgment');
-        expect(frame.progress).toBe('Judgment 5 of 5');
-        expect(frame.actions.every((action) => action.submit)).toBe(true);
-      });
-    for (const attempt of [moves.slice(0, 4), [1, 2, 0, 1, 0]])
+      .expect((r) => expect(r.body).toMatchObject({ failed: true, phase: 0 }));
+    for (const attempt of [moves.slice(0, 6), [1, 2, 0, 1, 0], [...moves, 1]])
       await guest
         .post('/course/quest/5')
-        .send({ moves: attempt, order })
+        .send({ moves: attempt })
         .expect(201)
         .expect((r) => expect(r.body).toMatchObject({ correct: false }));
     await guest
       .post('/course/quest/5')
-      .send({ moves, order })
+      .send({ moves })
       .expect(201)
       .expect((r) => expect(r.body).toMatchObject({ correct: true }));
-    for (const invalid of [
-      [],
-      [0, 1, 2, 3, 3],
-      [0, 1, 2, 3, 5],
-      [0, 1, 2, 3, 4.5],
-      [0, 1, 2, 3, 4, 5],
-      ['0', 1, 2, 3, 4],
-    ]) {
+    for (const body of [
+      { moves, order: [] },
+      { moves: [7] },
+      { moves: Array<number>(13).fill(0) },
+      { moves: [0.5] },
+    ])
       for (const suffix of ['', '/play'])
         await guest
           .post('/course/quest/5' + suffix)
-          .send({ moves, order: invalid })
+          .send(body)
           .expect(400);
-    }
     const client = request.agent(app.getHttpServer());
     await client
       .post('/course/auth/register')
@@ -930,14 +1071,14 @@ describe('rune-and-reason-be (e2e)', () => {
         answers: [1, 2, 0, 3, 1, 1, 1],
       })
       .expect(201);
-    await client
-      .post('/course/quest/5')
-      .send({ moves: moves.slice(0, 4), order })
+    await (
+      await writeFor(client)
+    )('/course/quest/5', { moves: moves.slice(0, 4) })
       .expect(201)
       .expect((r) => expect(accountOf(r).seal).toBeNull());
-    await client
-      .post('/course/quest/5')
-      .send({ moves, order })
+    await (
+      await writeFor(client)
+    )('/course/quest/5', { moves })
       .expect(201)
       .expect((r) => {
         expect(r.body).toMatchObject({ correct: true });
