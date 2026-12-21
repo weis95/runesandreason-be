@@ -542,12 +542,15 @@ describe('rune-and-reason-be (e2e)', () => {
     let token = '';
     const mail = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
       if (typeof init?.body !== 'string') throw new Error('Missing email');
-      const message = JSON.parse(init.body) as { text: string; to: string };
+      const message = JSON.parse(init.body) as { text: string; html: string; to: string };
       expect(message.to).toBe(email);
       const link = new URL(message.text.match(/https?:\/\/[^\s]+/)![0]);
       expect(link.origin).toBe(new URL(env.SITE_URL).origin);
       expect(link.pathname).toBe('/recover');
       token = link.hash.slice(1);
+      expect(message.html).toContain(`href="${link.href}"`);
+      expect(message.html).not.toContain(`>${link.href}`);
+      expect(message.html).toContain('30 minutes');
       return Promise.resolve(Response.json({ id: 'local' }));
     });
     try {

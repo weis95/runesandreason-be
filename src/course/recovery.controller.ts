@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import { env } from '../config/env.config.js';
 import { CourseStore } from './course.store.js';
+import { recoveryLetter } from './player-email.js';
 
 const derive = promisify(scrypt);
 const invalid = () =>
@@ -54,13 +55,8 @@ export class RecoveryController {
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-              from: env.RECOVERY_FROM,
               to: email,
-              subject: 'Reset your Rune & Reason password',
-              text:
-                'Choose a new password within 30 minutes using this link.\n' +
-                url.href +
-                '\n\nResetting your password signs you out on all devices. You keep your saved progress and guild access. If you did not request this, you can ignore this message.',
+              ...recoveryLetter(url),
             }),
             signal: AbortSignal.timeout(10000),
           });

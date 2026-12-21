@@ -1,55 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { readFileSync } from 'node:fs';
 import { env } from '../config/env.config.js';
 import { CourseStore } from './course.store.js';
-
 import { invoiceLetter } from './invoice-email.js';
-
-const support = 'support@runeandreason.com';
-
-function completionLetter(name: string, firstEnding?: string) {
-  const text = [
-    `Well earned, ${name}.`,
-    'Mara first caught your sleeve when a bell told the ferryman it was safe to row. You questioned that signal, earned all 104 stars and brought the rescue to an end.',
-    firstEnding ? `Your first ending was “${firstEnding}”.` : 'Your first ending is recorded.',
-    'Which piece of evidence changed your mind? Reply and tell us about the moment you trusted a witness over the oracle, or a puzzle that left you lost.',
-    'There are three endings to find. Change a plan or replay a quest to see what the crew can do differently. You keep your stars and recorded endings.',
-    `Return to the river at ${new URL('/', env.SITE_URL).href}`,
-    'The Lantern Guild at Rune & Reason\n' + support,
-  ].join('\n\n');
-  return { subject: 'Your first rescue is in the logbook', text };
-}
-
-const emblem = readFileSync(new URL('./guild-lantern.png', import.meta.url)).toString('base64');
-
-function guildLetter(name: string) {
-  const subject = 'Welcome to the Lantern Guild';
-  const lines = [
-    `Welcome to the Lantern Guild, ${name}.`,
-    'Your membership opens 96 quests across six constellations. In the Inference Atlas, clear a gateway marked with a triangle to enter its constellation. Gateways you already cleared count too.',
-    'Name your boat and choose a keeper. Across the river, six bosses and six cases that connect the constellations await you. Check your field journal to see what your decisions changed.',
-    'When you have earned all 104 stars, take two boats into the final storm. What you did upstream will shape the rescue.',
-  ];
-  const url = new URL('/', env.SITE_URL).href;
-  const signoff = 'The Lantern Keeper, Rune & Reason';
-  const escape = (value: string) =>
-    value
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;');
-  return {
-    subject,
-    text: [...lines, 'Return to the Atlas at ' + url, signoff, support].join('\n\n'),
-    html: `<div style="background:#131819;color:#eee8db;padding:24px;font:16px/1.6 Georgia,serif"><div style="max-width:500px;margin:auto">
-      <div align="center" style="text-align:center"><img src="cid:guild-lantern" width="104" height="104" alt="The golden lantern seal of the guild" /></div>
-      <h1 style="font-size:28px;color:#edcc90">${subject}</h1>
-      ${lines.map((line) => '<p>' + escape(line) + '</p>').join('')}
-      <p align="center" style="text-align:center"><a style="display:inline-block;background:#dfbd82;color:#211a11;padding:11px 20px;text-decoration:none" href="${escape(url)}">Return to the Atlas</a></p>
-      <p align="center" style="text-align:center">${signoff}<br/><a style="color:#dfbd82" href="mailto:${support}">${support}</a></p></div></div>`,
-    attachments: [{ filename: 'guild-lantern.png', content: emblem, content_id: 'guild-lantern' }],
-  };
-}
+import { completionLetter, guildLetter } from './player-email.js';
 
 @Injectable()
 export class CompletionMailer {
@@ -167,11 +120,9 @@ export class CompletionMailer {
                 : 'course-completion/') + id,
         },
         body: JSON.stringify({
-          from: env.RECOVERY_FROM,
           to: invoice ? String(job.recipient) : learner!.email,
-          reply_to: support,
           ...(invoice
-            ? invoiceLetter(id, String(job.number), String(job.pdf), emblem)
+            ? invoiceLetter(id, String(job.number), String(job.pdf))
             : queue === 'guild_welcomes'
               ? guildLetter(learner!.name)
               : completionLetter(learner!.name, learner!.voyage?.endings?.[0])),

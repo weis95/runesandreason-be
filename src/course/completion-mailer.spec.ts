@@ -39,11 +39,20 @@ it('keeps the first rescue ending in the letter when a replay happens before a r
     expect(first?.headers).toEqual(retry?.headers);
     expect(first?.body).toEqual(retry?.body);
     if (typeof retry?.body !== 'string') throw new Error('Expected JSON email body');
-    const mail = JSON.parse(retry.body) as { to: string; reply_to: string; text: string };
+    const mail = JSON.parse(retry.body) as {
+      to: string;
+      reply_to: string;
+      text: string;
+      html: string;
+    };
     expect(mail.to).toBe(learner.email);
     expect(mail.reply_to).toBe('support@runeandreason.com');
     expect(mail.text).toContain(learner.name);
-    expect(mail.text).toContain('The last shift');
+    for (const body of [mail.html, mail.text]) {
+      expect(body).toContain('The last shift');
+      expect(body).toContain('pilot reaches the tower');
+      expect(body).not.toContain('Eight lights at dawn');
+    }
     expect(mail.text).toContain('104 stars');
     expect(mail.text).toContain(new URL('/', env.SITE_URL).href);
   } finally {
@@ -53,7 +62,7 @@ it('keeps the first rescue ending in the letter when a replay happens before a r
   }
 });
 
-it('welcomes a newly paid member once with an inline guild seal and an Atlas link', async () => {
+it('welcomes a newly paid member once with inline game art and an Atlas link', async () => {
   const store = await testStore();
   const mailer = new CompletionMailer(store);
   const old = { RESEND_API_KEY: env.RESEND_API_KEY, RECOVERY_FROM: env.RECOVERY_FROM };
@@ -74,13 +83,15 @@ it('welcomes a newly paid member once with an inline guild seal and an Atlas lin
     if (typeof body !== 'string') throw new Error('Expected a JSON email body');
     const payload = JSON.parse(body) as {
       to: string;
+      from: string;
       html: string;
       text: string;
       attachments: { content_id: string; content: string }[];
     };
     expect(payload.to).toBe(member.email);
     expect(payload.html).toContain('Ash &lt;Rune&gt;');
-    expect(payload.html).toContain('cid:guild-lantern');
+    expect(payload.from).toBe('Rune & Reason <guild@example.test>');
+    expect(payload.html).toContain('cid:observatory');
     for (const body of [payload.text, payload.html]) {
       expect(body).toContain('96 quests');
       expect(body).toContain('gateway');
@@ -88,7 +99,7 @@ it('welcomes a newly paid member once with an inline guild seal and an Atlas lin
     }
     expect(payload.html + payload.text).not.toMatch(/invoice/i);
     expect(payload.text).toContain(new URL('/', env.SITE_URL).href);
-    expect(payload.attachments[0].content_id).toBe('guild-lantern');
+    expect(payload.attachments[0].content_id).toBe('brand-rune');
     expect(Buffer.from(payload.attachments[0].content, 'base64').subarray(0, 8)).toEqual(
       Buffer.from('89504e470d0a1a0a', 'hex'),
     );
@@ -138,9 +149,13 @@ it('retries the separate invoice email with the same PDF and deduplicates delive
     for (const body of [payload.text, payload.html]) {
       expect(body).toContain('one-time payment');
       expect(body).toContain('€29.00 you already paid');
-      expect(body).toContain('Your balance is €0.00');
+      expect(body).toMatch(/Balance[^€]*€0\.00/);
+      expect(body).toContain('no renewal');
     }
-    expect(payload.attachments).toContainEqual({ filename: 'in_test.pdf', path: pdf });
+    expect(payload.attachments).toContainEqual({
+      filename: 'Lantern-Guild-TEST-001.pdf',
+      path: pdf,
+    });
   } finally {
     Object.assign(env, old);
     vi.unstubAllGlobals();
