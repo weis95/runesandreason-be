@@ -18,6 +18,32 @@ service() {
     jq -e '.services[0] | select(.status=="ACTIVE" and .deploymentController.type=="ECS")'
 }
 
+# services-stable checks deployment and task counts. ECS can publish COMPLETED
+# a few seconds later, and a rollback can also satisfy those counts.
+wait_for_rollout() {
+  local target=$1 attempt state checks=25
+  for ((attempt=1; attempt<=checks; attempt++)); do
+    state=$(service | jq -er --arg target "$target" '
+      (.deployments | map(select(.status=="PRIMARY")) | first) as $primary
+      | if .taskDefinition!=$target or $primary.taskDefinition!=$target then "REPLACED"
+        elif $primary.rolloutState=="FAILED" then "FAILED"
+        elif (.deployments | length)!=1 or .runningCount!=.desiredCount or
+             .runningCount<=0 or (.pendingCount // 0)!=0 then "UNSTABLE"
+        else $primary.rolloutState // "UNKNOWN" end') ||
+      { echo "Could not read ECS rollout status for $target." >&2; return 1; }
+    case "$state" in
+      COMPLETED) return 0 ;;
+      REPLACED) echo "ECS rolled back or replaced $target. Previous revision was $previous." >&2; return 1 ;;
+      FAILED) echo "ECS rollout failed for $target. Previous revision was $previous." >&2; return 1 ;;
+    esac
+    if ((attempt == checks)); then break; fi
+    echo "Waiting for ECS rollout of $target ($state, check $attempt/$checks)."
+    sleep 5
+  done
+  echo "Timed out waiting for $target ($state). Check ECS before retrying." >&2
+  return 1
+}
+
 # Retain the configured roles, network mode, secret references and logging.
 register() {
   local definition=$1
@@ -67,8 +93,5 @@ aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-
   --deployment-configuration 'deploymentCircuitBreaker={enable=true,rollback=true},minimumHealthyPercent=100,maximumPercent=200' \
   "$@" --output json >/dev/null
 aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
-# A rollback can also reach steady state. Require the exact new revision.
-service | jq -e --arg next "$next" '.taskDefinition==$next and .runningCount>0 and
-  any(.deployments[]; .taskDefinition==$next and .rolloutState=="COMPLETED")' >/dev/null ||
-  { echo "Release failed or rolled back. Previous task definition was $previous."; exit 1; }
+wait_for_rollout "$next"
 echo "Deployed $GITHUB_SHA as $next. Previous task definition was $previous."

@@ -128,9 +128,14 @@ with CloudWatch and SNS. Set AWS Budgets notifications before launch.
 
 The [release script](../infra/release.sh) serializes deployments through
 GitHub Actions, skips superseded commits, runs one migration task on the
-service network and requires a zero exit code before updating ECS. A failure
-leaves the existing service in place. ECS can roll back a failed rollout once
-there is a prior completed deployment. On the first deployment, fix any
+service network and requires a zero exit code before updating ECS. A migration
+failure leaves the existing service in place. After the service stabilizes,
+the script checks that the new revision is primary and its rollout is
+complete. It allows up to 24 retries, five seconds apart, for ECS to report
+completion. These checks only read the service state.
+
+ECS can roll back a failed rollout once there is a prior completed
+deployment. On the first deployment, fix any
 failure and push again. To revert later, revert the commit on `main` or
 update the service to the previous task definition recorded in the job log.
 A timeout requires checking the actual ECS state before retrying.
