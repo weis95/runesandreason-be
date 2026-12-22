@@ -59,7 +59,7 @@ export const summer = camps(
 
 export const blindTrial = invention(
   'II · Open the village book',
-  'The Smith rehearsed with the dock crew. Divide the recording into training and a blind trial. Only the new households can expose his mistake.',
+  'The Smith practiced with the dock crew. Choose a stretch of voices to teach him, then a later stretch to test him. A familiar voice spoils the test.',
   { mode: 'blind', roll: ['Mill', 'Dock', 'Mill', 'Greywake', 'North', 'Dock'], seen: ['Dock'] },
   '134',
   undefined,
@@ -67,7 +67,7 @@ export const blindTrial = invention(
 );
 export const blindCrisis = invention(
   'II · The missing cries',
-  'The old checkpoint used the choir. Keep its voices out of the blind trial. Rescue the two new calls in the middle before the Smith erases them.',
+  'The Smith practiced with the choir. Choose a training group and a later test group. The test needs two different voices he has never heard.',
   { mode: 'blind', roll: ['Smith', 'Choir', 'West', 'Hill', 'Smith', 'Choir'], seen: ['Choir'] },
   '123',
   undefined,
@@ -77,7 +77,7 @@ export const blindCrisis = invention(
 export const investigations = {
   11: invention(
     'Nine seconds in line',
-    'The storm warning is stuck behind a burst of short calls. Bring a second worker in before the burst. Leave the pen alone.',
+    'The warning is waiting behind shorter calls. Plan when to light the spare torches so no calls pile up. Match the coal supply too.',
     { mode: 'dispatchers', calls: [1, 2, 2, 1] },
     '1110',
     undefined,
@@ -85,7 +85,7 @@ export const investigations = {
   ),
   15: invention(
     'Two names, one voyage',
-    'Track each ticket to the original voyage. The dawn passenger is the test case. A reprint must follow its original.',
+    'A copied ticket still belongs to the same trip. Match each ticket to the trip that first issued it.',
     {
       mode: 'lineage',
       sources: ['Noon', 'Dawn', 'Dusk'],
@@ -109,7 +109,7 @@ export const investigations = {
   ),
   44: invention(
     'Cut the decree',
-    'The flood exception was broken across two passages. Restore one usable instruction before the pilot reaches the sluice.',
+    'The law broke across two pages. Reverse sections of the banner until the sailing order and its exception form a single sentence.',
     { mode: 'banner', flags: ['Boats', 'unless', 'sail', 'flood', 'rises'] },
     '014',
     undefined,
@@ -133,7 +133,7 @@ export const investigations = {
   ),
   86: invention(
     'Face the ferryman',
-    'Rebuild the benchmark on matched trips. The keeper has more correct readings than the mirror. Both spend the same hours.',
+    'Compare the keeper and the mirror on equal terms. Set the points for right answers, hours and unmatched trips so all three totals agree.',
     {
       mode: 'rubric',
       rules: ['Right', 'Hours', 'Unpaired'],
@@ -150,7 +150,7 @@ export const investigations = {
   ),
   99: invention(
     'Leave a lantern burning',
-    'A rescue flare may need another attempt. Keep the spare lit only long enough to finish the waiting calls.',
+    'Keep a spare ready in case a flare fails. Match the peak queue, the final wait and the total coal used.',
     { mode: 'dispatchers', calls: [1, 2, 1, 3] },
     '1122',
     undefined,
@@ -158,7 +158,7 @@ export const investigations = {
   ),
   95: invention(
     'A nameless tally',
-    'Reconcile the two lists by anonymous household code. Check how many houses returned without sharing their addresses.',
+    'Two lists use the same household codes. Match the row totals, the number home and the diagonal count without copying any addresses.',
     { mode: 'beads', labels: ['Booked', 'Walk-in', 'Home', 'Across'] },
     '3112',
     undefined,
@@ -167,7 +167,7 @@ export const investigations = {
 
   20: invention(
     'Save the best mirror',
-    'Score each checkpoint for fresh voices, repeat calls and wasted coal. Recover the keeper’s scoring rule to decide which mirror to save. Leave the final test sealed.',
+    'The keeper scored three versions of the mirror before the final test. Set the value of each rule so all three scores match the record.',
     {
       mode: 'rubric',
       rules: ['Fresh', 'Repeat', 'Coal'],
@@ -184,7 +184,7 @@ export const investigations = {
   ),
   21: invention(
     'A mirror too small',
-    'A tiny mirror loses the lower row. Restore all three bands of speech in the broader mirror and leave the winter test book closed.',
+    'A small mirror lost the bottom line of a message. Turn the wheels to restore all three rows of either pattern.',
     // cspell:disable-next-line -- tiles on the nine-panel seal
     { mode: 'mosaic', stamp: 'ABACCBABC' },
     '231',
@@ -193,7 +193,7 @@ export const investigations = {
   ),
   41: invention(
     'A shared opening',
-    'The gate saved “To the keeper at West Quay”. Restore the four words before the change, then supply the new bank. Quay must be read again.',
+    'The gate remembers the old address. Reverse sections of the banner to keep the shared opening and change the destination.',
     { mode: 'banner', flags: ['at', 'To', 'the', 'keeper', 'East'] },
     '402',
     undefined,
@@ -201,7 +201,7 @@ export const investigations = {
   ),
   74: invention(
     'Hear the accused',
-    'Three people were stopped and two passed. Two carried curses. Of the five decisions, two were correct. Recover the share of stops that were justified.',
+    'Rebuild the four groups. The rows show who the bell stopped or cleared. The left column counts real curses. The diagonal counts correct decisions.',
     { mode: 'beads', labels: ['Alarm', 'Clear', 'Cursed', 'Correct'] },
     '1211',
     undefined,
@@ -236,7 +236,7 @@ export const investigations = {
   ),
   53: invention(
     'A borrowed citation',
-    'A clerk has confused a sailing order with an arrival. Match the dock and quay clocks to the sixth bell. Reconstruct the interval between boat 7 leaving and Mara stepping ashore.',
+    'The two clocks disagree. Use the shared bell to correct them, then mark when boat 7 left and when Mara came ashore.',
     { mode: 'passage', bells: [7, 4, 7, 6] },
     '1402',
     undefined,
@@ -272,7 +272,7 @@ export const investigations = {
   ),
   78: invention(
     'A province disappears',
-    'The pooled score rose from 88 to 92. Greywake lost 21 points and the Quay lost three. Move three reviewers to protect every district before release.',
+    'The overall score rose, but some districts fell behind. Divide three reviewers so every district reaches at least its previous score.',
     { mode: 'appeal', before: [90, 78, 91], current: [97, 57, 88], gain: [2, 11, 3], staff: 3 },
     '021',
     undefined,

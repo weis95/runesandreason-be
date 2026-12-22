@@ -40,7 +40,14 @@ export function trail(
   return {
     instrument: 'trail',
     title,
-    goal: 'Follow ' + slots + ' references from ' + start + ' to ' + end + '.',
+    goal:
+      'Follow ' +
+      slots +
+      ' links from ' +
+      start +
+      ' to ' +
+      end +
+      '. Each link must start where the last one ended.',
     hint: 'Start at the named source. Each destination must be the next source. Tap a link to lift it out.',
     tools: links,
     slots,
@@ -105,7 +112,7 @@ export function tribunal(
     trials: { alarms, misses, penalty },
     title,
     goal:
-      'Find the least costly threshold. A missed curse costs ' +
+      'Try different alarm settings and choose the one that costs the fewest embers. A missed curse costs ' +
       penalty +
       ' embers. A false alarm costs one.',
     tools: loss.map((_, i) => 'Threshold ' + (i + 1)),
@@ -134,7 +141,7 @@ export function watch(title: string, duty: string, tools: string[], slots = 2): 
       duty +
       ' using ' +
       slots +
-      ' keys. Every extra grant opens a door to the Prior.',
+      ' keys. A power can appear twice. Any extra power opens a door to the Prior.',
     hint: 'Check every grant on a key. The scribe can combine narrow keys.',
     commit: 'Release the scribe',
   };
@@ -146,7 +153,12 @@ function bundle(title: string, duty: string, tools: string[], slots = 2): Worksh
   return {
     instrument: 'watch',
     title,
-    goal: 'Collect exactly ' + duty + ' in ' + slots + ' bundles. Leave every other mark behind.',
+    goal:
+      'Collect exactly ' +
+      duty +
+      ' in ' +
+      slots +
+      ' bundles. Repeated marks are fine. Leave every other mark behind.',
     tools,
     slots,
     hint: 'Look for a mark that occurs only once, then cover the gaps without adding unwanted marks.',

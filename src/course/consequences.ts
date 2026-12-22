@@ -168,7 +168,7 @@ const routes: Record<number, [number, Challenge, Challenge]> = {
 };
 const widePool = mask(
   'The fifth continuation',
-  'Your five-symbol pool sent two extra alternatives down the wire. Save three reply slots in a six-token window. Keep the exact destination and the ban.',
+  'Your earlier choice sent two extra symbols. Three of the six spaces must stay free for a reply. Keep the words that say exactly what is forbidden and where.',
   ['Never', 'quickly', 'enter', 'Greywake', 'please', 'today'],
   [0, 2, 3],
   'Keep the word that reverses the order.',

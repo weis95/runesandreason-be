@@ -30,7 +30,7 @@ function index(moves: number[]): Frame {
       : 'An unsigned witness and two repealed laws are mixed into the archive.',
 
     guidance:
-      'Filter hides repealed tablets. Rank puts the closest matches first. Toggle either setting to preview the two results.',
+      'The reader sees only two tablets. Find the current ferry rule and its flood exception. Filter hides outdated or unsigned records. Rank moves close matches to the top.',
     lines: records
       .slice(0, 2)
       .map(
@@ -70,7 +70,7 @@ function vigil(moves: number[]): Frame {
   return {
     title: 'Night candles · ' + (3 - lit.length) + ' remaining',
     guidance:
-      'Choose a traveler to spend a candle and see the ward’s ruling. Record three trials, or rewind the vigil to start a fresh set.',
+      'The old watch already tested dry crossings. Test three different risks it missed. Choose a traveler to spend a candle. Rewind to try a fresh set.',
     lines: lit.map((i) => outcomes[i]),
     actions: [
       ...shades.map((label, i) => ({
@@ -101,7 +101,7 @@ function keys(moves: number[]): Frame {
       : chosen.length + ' keys granted · Test the doors',
     title: 'The scribe’s key ring',
     guidance:
-      'Choose a door to add or remove its key. Test the four doors before handing over the ring. Changing any key clears the test.',
+      'The scribe must check the tide and warn the village. Give only the keys this job needs. Test the four doors before handing over the ring. Changing any key clears the test.',
     message:
       probe !== undefined && attempts[probe]
         ? '“' +

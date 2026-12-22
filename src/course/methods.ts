@@ -93,7 +93,7 @@ const methods: Record<number, Challenge> = {
   ),
   11: invention(
     'Time a storm relay',
-    'The storm warning needs its first word before the next batch. Reserve the worker and avoid the blackout.',
+    'Fit all three jobs around the closed beat. Check which job must start first and when the last one must finish.',
     { mode: 'shift', duration: [2, 2, 1], jobs: ['Storm', 'Market', 'Roll'], closed: 3 },
     '150',
   ),
@@ -118,7 +118,7 @@ const methods: Record<number, Challenge> = {
   ),
   14: invention(
     'Hide tomorrow’s words',
-    'The school heard a prefix through fog. Use the teacher’s rule to predict the reply.',
+    'Fog muffled the school bell. Watch the call and use the teacher’s rule to play the reply.',
     {
       mode: 'echo',
       notes: ['Turn', 'West', 'At', 'Dusk'],
@@ -161,7 +161,7 @@ const methods: Record<number, Challenge> = {
   ),
   20: invention(
     'Stop the furnace',
-    'Give the unseen voices enough weight to challenge the best training run. Reserve any unused coal.',
+    'Balance the two pans for the new voices. Match both the number of weights on the scale and the difference between the pans.',
     { mode: 'scale', weights: [1, 10, 8, 4, 9] },
     '01220',
   ),
@@ -180,7 +180,7 @@ const methods: Record<number, Challenge> = {
   ),
   25: trace(
     'Restore the old tongue',
-    'Pin the last fluent checkpoint, first failure and first repair with both dialects above 80.',
+    'Read stages I to IV. Follow the old dialect and pin its last score above 80 before the drop, then its first score of 80 or less. Finish with the first stage where both scores exceed 80.',
     [
       ['IV', 'Old 84 · new 88'],
       ['II', 'Old 55 · new 91'],
@@ -225,7 +225,7 @@ const methods: Record<number, Challenge> = {
   ),
   33: trace(
     'Listen through one horn',
-    'Pin the strongest contributor for each of the three queries in order. Multiply weight by warning level.',
+    'Read the three weight columns from left to right. In each column, multiply each station’s weight by its warning level. Pin the station with the highest result for each column, in order.',
     [
       ['North', 'Level 2 · weights .6 / .1 / .3'],
       ['South', 'Level 4 · weights .1 / .2 / .6'],
@@ -353,7 +353,7 @@ const methods: Record<number, Challenge> = {
   ),
   58: invention(
     'Take testimony outside',
-    'The clerk demands an eyewitness who can testify under the current law. Build the gate for this hearing.',
+    'The court needs a local witness who saw the event and can testify under the current law. Make the rule work for every case.',
     { mode: 'logic', sensors: ['Local', 'Current', 'Saw'] },
     '000',
   ),
@@ -377,7 +377,7 @@ const methods: Record<number, Challenge> = {
   ),
   68: invention(
     'Wake the second furnace',
-    'The second furnace is cold. Route power to the shared cache without restarting the live line.',
+    'The second furnace is cold. Flip the linked switches to restore power to the store of saved replies. Leave only the target lamps lit.',
     { mode: 'circuit', start: '11100', links: ['03', '012', '12', '023', '04'] },
     '11100',
   ),
@@ -417,7 +417,7 @@ const methods: Record<number, Challenge> = {
   ),
   77: trace(
     'Audit the ridge bell',
-    'Pin the overconfident, calibrated and underconfident groups in that order. Require 100 trials.',
+    'Only use groups with 100 trials. Compare each prediction with the share they got right. Pin the groups in order from too high to exactly right to too low.',
     [
       ['A', '70% predicted · 80/100'],
       ['B', '60% predicted · 6/10'],
@@ -429,7 +429,7 @@ const methods: Record<number, Challenge> = {
   ),
   78: invention(
     'Split the census',
-    'Find two provinces hidden by the average. Triangulate the source of each missing report.',
+    'Two provinces disappeared from the count. Use the distances from the beacons to locate both missing reports.',
     { mode: 'survey', beacons: [5, 7, 13] },
     '2303',
   ),
@@ -460,7 +460,7 @@ const methods: Record<number, Challenge> = {
   ),
   95: invention(
     'Count behind the screen',
-    'The tally is public, the household codes stay in the archive. Rebuild the aggregate seal without copying a name.',
+    'Only the totals can leave the archive. Use three turns to rebuild all three rows of the public seal.',
     // cspell:disable-next-line -- tiles on the nine-panel seal
     { mode: 'mosaic', stamp: 'BCCBACACA' },
     '301',

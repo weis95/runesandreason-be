@@ -27,7 +27,7 @@ function tune(
 
 const shortDraw = tune(
   'A captain takes a slot',
-  'Iris needs a signature in the four-token message. Draw the rest from at least three continuations.',
+  'Iris’s signature takes one of four spaces. Fit the rest of the message into the spaces left. Keep at least three possible symbols in the urn and draw a sample.',
   ['Pool', 'Tokens'],
   [
     ['One', 'Three', 'Five'],
@@ -66,7 +66,7 @@ const draw: Challenge = {
 export const aftershocks: Record<number, Challenge> = {
   14: invention(
     'The old bell speaks',
-    'The dock has only a bell. Use the prefix of the watch call to predict which warning follows.',
+    'The dock has only a bell. Watch the call, then play the reply using one of the rules below.',
     {
       mode: 'echo',
       notes: ['Turn', 'West', 'East', 'Now'],
@@ -153,7 +153,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   22: invention(
     'No spare glass',
-    'There is no spare glass. Recover the weights from the cellar network after the power cut.',
+    'The cellar has lost power. Flip the linked switches to restore either lamp pattern.',
     { mode: 'circuit', start: '01110', links: ['03', '123', '124', '13', '134'] },
     '11100',
     '10011',
@@ -161,7 +161,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   23: tune(
     'Teach a hand sign',
-    'The old pilot cannot walk here. Fit a small adapter to carry gestures without changing the frozen mirror.',
+    'The pilot must signal from home. Choose the size of the adapter and who trains it. It must recognize at least eight gestures using at most four units of memory.',
     ['Rank', 'Training'],
     [
       ['One', 'Two', 'Four'],
@@ -325,7 +325,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   40: invention(
     'A runner repeats himself',
-    'The runner fed his own reply back into the line. Restore the intended prefix before he adds another word.',
+    'The runner copied his reply into the warning. Restore one of the approved lamp patterns before he adds another word.',
     { mode: 'circuit', start: '11010', links: ['02', '012', '124', '03', '14'] },
     '10010',
     '11001',
@@ -529,7 +529,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   64: invention(
     'Protect the exception',
-    'Refresh the shared prefix once and let the old call expire. Leave the last slot for a flood exception or a pupil.',
+    'Read every title. Reuse a book still on the shelf exactly once. Leave the shared opening, called Prefix, available and finish with one of the two shelf orders.',
     { mode: 'shelf', books: ['Old', 'Prefix', 'Flood', 'Pupil'] },
     '03112',
     '02113',
@@ -558,7 +558,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   67: invention(
     'Yesterday’s voice',
-    'The mill copy is stale. Move a fresh batch down the pipeline without blocking the next worker.',
+    'The mill needs a fresh copy. Set the start of each job so no two jobs overlap. Match the first job and the finishing beat of either plan.',
     { mode: 'shift', duration: [2, 2, 1], jobs: ['Load', 'Relay', 'Send'], closed: 5 },
     '130',
     '024',
@@ -587,7 +587,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   69: invention(
     'A burst on the school line',
-    'The school line is saturated. Balance the cost of admitting a new call against a safe reserve.',
+    'The school line is full. Put the required number of weights on the scale. Match the difference between the two pans for either plan.',
     { mode: 'scale', weights: [2, 10, 3, 6, 7] },
     '12220',
     '10112',
@@ -620,7 +620,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   75: invention(
     'A second call',
-    'A second call came from the dock. Rebalance the cost of a miss against the extra false alarms.',
+    'A second call came from the dock. Match either plan for the alarm. Check how many weights are on the scale and how much heavier one side is.',
     { mode: 'scale', weights: [10, 2, 4, 8, 6] },
     '11202',
     '02122',
@@ -652,7 +652,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   80: invention(
     'A pilot without a check',
-    'The pilot left without a check. Blind the judges by exchanging the order of the four witnesses.',
+    'The pilot left without a check. Switch the witness lines until the four names reach the judges in one of the two approved orders.',
     {
       mode: 'switch',
       names: ['Mara', 'Ren', 'Iris', 'Senn'],
@@ -725,7 +725,7 @@ export const aftershocks: Record<number, Challenge> = {
   ),
   87: invention(
     'A duplicate on the bench',
-    'A duplicate reached the bench. Restore the old failure test on the shared set of warning lamps.',
+    'A duplicate reached the bench. Reset the linked lamps to one of the two warning patterns so the watch can catch it next time.',
     { mode: 'circuit', start: '11100', links: ['012', '123', '12', '023', '134'] },
     '11110',
     '01001',
@@ -968,7 +968,7 @@ export const partnerRecoveries: Record<number, Challenge> = {
   ),
   85: invention(
     'Five seats at the reserve',
-    'The reserve clerk can hear five appeals. Weigh the urgent files against the cost of waiting.',
+    'The clerk can hear five appeals. Match either plan on the scale. Check how much heavier one pan is and how many weights you used.',
     { mode: 'scale', weights: [7, 2, 1, 8, 4] },
     '01112',
     '02221',

@@ -102,7 +102,7 @@ export function inspect(
 export const operations: Record<number, Challenge> = {
   47: invention(
     'The two nets',
-    'One net searches boat numbers and one searches names. Catch VII as V in both. The other catches determine which reader gets the permit.',
+    'One net searches boat numbers and one searches names. Both nets must catch the record marked V. Match the remaining catches to one of the two targets.',
     { mode: 'trawl', catch: '.A.....B...CVF...D.....E.' },
     '1221',
     '3223',
@@ -113,7 +113,7 @@ export const operations: Record<number, Challenge> = {
   ),
   48: voyage(
     'Missing from the list',
-    'Run the judge on the broken shortlist. Recover the flood exception, rerank it and send it to a crew.',
+    'The flood rule is missing from the first search. Visit the stops in the order needed to find it, move it to the top and deliver it.',
     [
       ['Open net', 'A wider search adds the flood law.'],
       ['Rerank', 'The flood law comes first among the new hits.'],
@@ -131,7 +131,7 @@ export const operations: Record<number, Challenge> = {
   ),
   55: invention(
     'After the repeal',
-    'An obsolete law is still served by a replica. Synchronize the index lamps without relighting the repealed entry.',
+    'The archive still shows an old law. Flip the linked lamps until they match one of the approved patterns.',
     { mode: 'circuit', start: '10101', links: ['04', '01', '023', '03', '034'] },
     '01011',
     '01110',
@@ -142,7 +142,7 @@ export const operations: Record<number, Challenge> = {
   ),
   57: invention(
     'One request, two faults',
-    'Separate a missing source from an incorrect reading. Build the escalation rule for each combination of failures.',
+    'A missing source and a bad quotation need different responses. Build a rule whose output matches one target row across all eight cases.',
     { mode: 'logic', sensors: ['Found', 'Quoted', 'Valid'] },
     '002',
     '000',
@@ -153,7 +153,7 @@ export const operations: Record<number, Challenge> = {
   ),
   59: invention(
     'The last lantern',
-    'The time log puts the first word before the request. Align the three clock traces to reconstruct the real delay.',
+    'The log puts the reply before the question. Slide the three recordings until the number of voices at every beat matches one complete pattern.',
     { mode: 'signal', waves: ['011001', '101100', '001100'] },
     '451',
     '455',
@@ -164,7 +164,7 @@ export const operations: Record<number, Challenge> = {
   ),
   70: chart(
     'The price of an order',
-    'Pay one coin per hundred input tokens and two per hundred output. Preserve the flood clause and the return address. Spend at most six coins and five beats.',
+    'The tower charges one coin per 100 pieces of text it reads and two per 100 it writes. Keep the flood clause and the return address. Spend at most six coins and five beats.',
     'tower',
     ['Source', 'Reply'],
     [
@@ -190,7 +190,7 @@ export const operations: Record<number, Challenge> = {
   ),
   71: invention(
     'The canary bell',
-    'Only one pilot can test the new route. Reach the trial marker and a safe exit before releasing the fleet.',
+    'One pilot can test the ice before the fleet leaves. Slide through the star and reach a marked exit on the final move.',
     { mode: 'ice', grid: ['.#+.', '.#*B', '.+..', 'AS.#'] },
     '1023',
     '1012',
@@ -212,7 +212,7 @@ export const operations: Record<number, Challenge> = {
   ),
   87: voyage(
     'One empty seat',
-    'Record the launch and expected six arrivals. Reproduce the false all-clear and test the repaired bell. Decide where to keep the test running.',
+    'Trace the false all-clear from the launch to the missing passenger. Test the repaired bell, then choose who keeps checking it.',
     [
       ['Mark six', 'Expected · six footprints beside the boat.'],
       ['Run old bell', 'Five people land. The bell rings anyway.'],
@@ -230,7 +230,7 @@ export const operations: Record<number, Challenge> = {
   ),
   91: invention(
     'The extra errand',
-    'The errand has spread outside its allowed district. Stop it before the status change can reach the protected ledgers.',
+    'The order has escaped the district. Place two barriers to keep the listed houses dry. Water can reach them from any open side.',
     { mode: 'breakwater', ground: '..~...#.#..#.#.A#B#C.#.#.' },
     '0121',
     '2141',
@@ -252,7 +252,7 @@ export const operations: Record<number, Challenge> = {
   ),
   16: chart(
     'Walk the slope',
-    'The mirror predicts 2 boats. Six came home. Move downhill and get within one boat. Choose who can use the correction.',
+    'The mirror predicts two boats. Six came home. Choose a direction and a step size to get within one boat. Where you stop decides who gets help.',
     'slope',
     ['Direction', 'Step'],
     [
@@ -302,7 +302,7 @@ export const operations: Record<number, Challenge> = {
   ),
   23: invention(
     'Voices on loan',
-    'Two dialect adapters share a frozen base. Reconnect the matching speakers without changing the base weights.',
+    'Two villages borrowed the same speaking mirror. Flip the switches to reconnect each speaker to the right listener. Read the final row from left to right.',
     {
       mode: 'switch',
       names: ['Base', 'North', 'West', 'High'],
@@ -335,7 +335,7 @@ export const operations: Record<number, Challenge> = {
   ),
   30: invention(
     'Before night',
-    'The final instruction must arrive in context. Fit the three parts of a conversation around dusk.',
+    'The crew needs the question, the rule and the reply before dark. Give each a start time without overlapping the closed beat.',
     { mode: 'shift', duration: [1, 2, 2], jobs: ['Rule', 'Ask', 'Reply'], closed: 1 },
     '425',
     '024',
@@ -397,7 +397,7 @@ export const operations: Record<number, Challenge> = {
   ),
   45: invention(
     'Two catalogues afloat',
-    'Recover the two titles for one vessel. Move the brass index B and the old register R onto one post so a reader can search both.',
+    'Two catalogues describe the same boat. Move the cases so B and R end up together on one post. Check the order of every stack.',
     { mode: 'crane', towers: ['RL', 'PB', ''] },
     '0315',
     '0123',
@@ -455,7 +455,7 @@ export const operations: Record<number, Challenge> = {
   ),
   54: invention(
     'Overlay the surveys',
-    'Align the old and new surveys. Each three-digit reading measures the distance to the three boundary stones.',
+    'Place the two survey marks. For each one, match its distances to the three boundary stones in the order shown.',
     { mode: 'survey', beacons: [10, 2, 13] },
     '0132',
     '1031',
@@ -466,7 +466,7 @@ export const operations: Record<number, Challenge> = {
   ),
   60: chart(
     'A race to the quay',
-    'Race to deliver 40 tokens. Choose a worker and a starting load. Finish in 15 tenths of a second on at most five coal.',
+    'Deliver 40 pieces of the message. Choose a worker and a starting load. Finish within 15 tenths of a second using at most five coal.',
     'race',
     ['Worker', 'Start'],
     [
@@ -492,7 +492,7 @@ export const operations: Record<number, Challenge> = {
   ),
   65: invention(
     'Keep the copies together',
-    'Two replicas trained on different calls. Pool their updates in pairs. Make both replicas in each district agree before the first call.',
+    'The two districts trained their own copies of the mirror. Connect pairs of gauges to share what they learned. Match all four final levels.',
     { mode: 'pools', values: [0, 16, 8, 4] },
     '205',
     '405',
@@ -503,7 +503,7 @@ export const operations: Record<number, Challenge> = {
   ),
   66: invention(
     'Divide a wheel',
-    'The next layer is too heavy for one tower. Split its weights across both towers without breaking the load limit.',
+    'One tower cannot carry the whole load. Select the required number of weights and distribute them until the difference matches a target.',
     { mode: 'scale', weights: [1, 4, 9, 8, 3] },
     '10202',
     '02112',
@@ -551,7 +551,7 @@ export const operations: Record<number, Challenge> = {
   ),
   79: invention(
     'A familiar stranger',
-    'A familiar voice appeared in the test. Reconstruct the sealed groups without using the same source twice in succession.',
+    'Place one voice in each column. Match the totals for training, practice and the final exam. Keep neighboring columns in different rows.',
     { mode: 'census', names: ['Train', 'Tune', 'Exam'], blocked: ['1', '2', '01', '0', '1'] },
     '20210',
     '20212',
@@ -562,7 +562,7 @@ export const operations: Record<number, Challenge> = {
   ),
   80: inspect(
     'Blind the judges',
-    'Open the testimony. Find one case where only the first judge was right and one where only the second was right. Pin the appeal you will hear first.',
+    'The first word is the real outcome. I and II are the judges. Find a case where only I was right and another where only II was right. Pin both, starting with the appeal you want first.',
     [
       ['Mara', 'Home · I home · II waiting'],
       ['Iris', 'Home · I home · II home'],
@@ -617,7 +617,7 @@ export const operations: Record<number, Challenge> = {
   ),
   89: invention(
     'The pilot’s two voices',
-    'One signal reports weather. The other can spend treasury coin. Keep them separate as you direct the patrol by water or road.',
+    'A weather warning and a treasury order must travel separately. Turn the mirrors to send both beams to the exits shown in one target.',
     { mode: 'beam', mirrors: [1, 3, 9, 10, 14], entry: [3, 3] },
     '10110',
     '00111',
@@ -670,7 +670,7 @@ export const operations: Record<number, Challenge> = {
   ),
   94: invention(
     'A perfect forgery',
-    'Boat 7 carries a real permit for the wrong family. Make a fresh key for the mill or Reed. Each five-tooth cut must match the new permit.',
+    'Boat 7 has a real permit for the wrong family. Cut a replacement key so all five heights match one approved pattern.',
     { mode: 'keyway', pins: [5, 4, 5, 5, 4] },
     '12201',
     '20112',
@@ -729,7 +729,7 @@ export const operations: Record<number, Challenge> = {
   ),
   102: invention(
     'The returning household',
-    'An old authorization is cached. For a public time, require current permission from the owner or a delegate. Only owners with current permission can request a private hearing.',
+    'Public times need a current pass from the owner or a delegate. Private hearings need the owner’s current pass. Build either rule and test every case.',
     { mode: 'logic', sensors: ['Owner', 'Current', 'Delegate'] },
     '001',
     '010',
@@ -780,7 +780,7 @@ export const crossings = [
     b: 31,
     challenge: build(
       'Tomorrow in plain sight',
-      'Trace the test that made the pupil look perfect. Find the first hidden word in the training prompt, then cover it and run the test again.',
+      'The pupil scored perfectly. Investigate whether the question gave away the answer. Follow the evidence and repeat the test without the hidden word.',
       {
         device: 'wake',
         slots: 3,
@@ -804,7 +804,7 @@ export const crossings = [
     b: 44,
     challenge: invention(
       'The drowned exception',
-      'Cut the swollen seal before the order goes out. Keep the exception intact so the pilot can still turn back at high tide.',
+      'Split the warning into four stamps the reader knows. Keep the exception intact so the pilot can still turn back at high tide.',
       {
         mode: 'cut',
         strip: ['ROW', 'UN', 'LESS', 'T', 'IDE', 'RI', 'SES'],
@@ -844,7 +844,7 @@ export const crossings = [
     b: 87,
     challenge: invention(
       'The fog returns',
-      'Build the recall bell for the fog trial. Recall if the boat starts unattended in fog, or if fog and a missing log prevent a safe check. Test all eight conditions.',
+      'Call the boat back if it sets out alone in fog, or if there is fog and the log is missing. Build one rule that works in all eight cases.',
       { mode: 'logic', sensors: ['Launched alone', 'Fog', 'Missing log'] },
       '001',
       undefined,
@@ -856,7 +856,7 @@ export const crossings = [
     b: 93,
     challenge: invention(
       'The first appeal',
-      'The first speaker always wins. Reroute the hearing slips so each witness meets a different judge in the second trial. Preserve the testimony.',
+      'The first speaker always wins. Switch the tracks to give each witness a different judge. Match the names to the new hearing order.',
       {
         mode: 'switch',
         names: ['Mara', 'Ren', 'Senn', 'Orren'],
@@ -905,7 +905,7 @@ export const finales: Record<number, Challenge> = {
   ),
   43: invention(
     'III · A stolen word',
-    'The Keeper peeled NOT from the warning. Restore the ban. Send it to the pilot named first and leave the last flag here.',
+    'The Keeper stole a word from the warning. Restore the ban. The first flag names the pilot who receives it. The last flag stays behind.',
     {
       mode: 'quill',
       stacks: [
@@ -945,7 +945,7 @@ export const finales: Record<number, Challenge> = {
   ),
   88: invention(
     'III · The family in the rain',
-    'The winter rule held two safe families. Give each a hearing and reserve time for an independent review. Only the family heard first can still catch a boat home tonight.',
+    'Two families need hearings before dark. Schedule both hearings and a separate review around the closed beat. Only the first family can catch a boat tonight.',
     { mode: 'shift', duration: [2, 2, 2], jobs: ['Mill', 'East', 'Review'], closed: 2 },
     '035',
     '305',
@@ -1122,7 +1122,7 @@ export const returns: Record<number, [number, Challenge]> = {
     80,
     invention(
       'Ren takes the first chair',
-      'Ren opened the first hearing. A new judge now presides. Find the new order effect and repeat an unaffected case as a control.',
+      'Ren spoke first at the hearing. Does the new judge favor whoever speaks first? Find one pair whose verdict changes when they swap and another whose verdict stays the same.',
       {
         mode: 'seating',
         pairs: [

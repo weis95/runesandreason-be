@@ -42,7 +42,7 @@ export const missions: Record<number, Challenge[]> = {
   8: [
     lab(
       'The stranger in the glass',
-      'The mirror greets Senn as the ferryman. Train it on three oaths, then test ten strangers.',
+      'The mirror calls Senn the ferryman. Choose who it learns from and how it practices. Test it on ten strangers and meet both targets.',
       ['Oath book', 'Practice'],
       [
         ['Copies', 'Three villages', 'Court only'],
@@ -65,7 +65,7 @@ export const missions: Record<number, Challenge[]> = {
   14: [
     mask(
       'A page teaches itself',
-      'Leave only the words available when predicting “west”. Keep the entire prefix.',
+      'The reader has to guess “west”. Keep every word it would have heard before making that guess.',
       ['At', 'dusk', 'turn', 'west', 'at', 'Greywake'],
       [0, 1, 2],
       'The hidden next word is both the prediction target and the answer key.',
@@ -221,7 +221,7 @@ export const missions: Record<number, Challenge[]> = {
   24: [
     compare(
       'Over the mountain',
-      'Choose the most accurate pupil that the mountain tower can afford to serve.',
+      'The tower has a fixed supply of coal. Compare the readers and choose the one that gets the most answers right within budget.',
       ['Correct / 100', 'Coal per shift'],
       [
         ['Teacher', 97, 16],
@@ -261,7 +261,7 @@ export const missions: Record<number, Challenge[]> = {
   26: [
     lab(
       'A rare cry',
-      'The mirror ignores quiet distress calls. Change the training weight for a missed cry. Then choose a cutoff on a fresh watch of ten real cries and twenty safe calls.',
+      'The watch heard ten real cries and twenty harmless calls. Set how much a missed cry costs and when the bell should ring. Meet both limits.',
       ['Miss weight', 'Alarm cutoff'],
       [
         ['Ordinary', 'Double', 'Fivefold'],
@@ -301,7 +301,7 @@ export const missions: Record<number, Challenge[]> = {
   28: [
     compare(
       'I · Seal the checkpoint',
-      'The Smith offers a final test key. Choose on validation alone before spending it.',
+      'Keep the final test sealed. Compare earlier practice runs and choose the mirror with the fewest mistakes within the coal budget.',
       ['Validation errors', 'Coal'],
       [
         ['Early', 9, 2],
@@ -344,7 +344,7 @@ export const missions: Record<number, Challenge[]> = {
   9: [
     cut(
       'Sixteen cuts',
-      'Twelve of sixteen spaces are already filled. Carve the remaining warning in four pieces.',
+      'Only four spaces remain. Build the word below from four pieces in order. Each piece takes one space, however many letters it holds.',
       ['RE', 'FI', 'LIGH', 'T', 'FIR', 'LIT'],
       [1, 0, 2, 3],
       'Plan the last letter first. Tokens and words have different boundaries.',
@@ -399,7 +399,7 @@ export const missions: Record<number, Challenge[]> = {
   33: [
     lab(
       'The three mirrors',
-      'Tune the query to hear the west bank most clearly. Keep a quarter of the signal for the other two sources. Each key has four dimensions.',
+      'Make the west bank the loudest voice while leaving a quarter of the signal for the other two sources together. Try a question and a divisor.',
       ['Query', 'Divide scores by'],
       [
         ['West', 'East', 'Tower'],
@@ -416,7 +416,7 @@ export const missions: Record<number, Challenge[]> = {
   34: [
     lab(
       'Draw from the urn',
-      'Draw four symbols. Keep at least three different continuations available without letting the chant run past four tokens.',
+      'The chant has room for four symbols. Adjust the urn so at least three different symbols can still be drawn. Draw a sample to test it.',
       ['Candidate pool', 'Output limit'],
       [
         ['One', 'Three', 'Five'],
@@ -439,7 +439,7 @@ export const missions: Record<number, Challenge[]> = {
   35: [
     compare(
       'Cold and confidently wrong',
-      'The witness says “west”. Compare repeated samples against that fact, not their agreement with one another.',
+      'The witness saw the west bank. Compare how often each setting got the direction right in ten attempts. Keep within the limit on different answers.',
       ['Correct / 10', 'Distinct readings'],
       [
         ['Ice', 0, 1],
@@ -455,7 +455,7 @@ export const missions: Record<number, Challenge[]> = {
   36: [
     mask(
       'Save a seat for the reply',
-      'Six slots remain. Keep four tokens that name the destination and restriction. Leave room for two reply tokens.',
+      'You have six spaces for the message and reply together. Keep four words that preserve both the destination and the restriction.',
       ['Please', 'Moor', 'only', 'at', 'Greywake', 'thanks'],
       [1, 2, 3, 4],
       'Leave the instruction intact and remove courtesy words.',
@@ -465,7 +465,7 @@ export const missions: Record<number, Challenge[]> = {
   37: [
     compare(
       'The distant seal',
-      'Move the same exception through the scroll. Find the position with the most missed exceptions at fixed length.',
+      'The pilot suspects the reader skips a rule buried in a long scroll. Compare two positions on equal lengths. Find where the most mistakes happen.',
       ['Misses / 20', 'Scroll length'],
       [
         ['Opening', 1, 80],
@@ -682,7 +682,7 @@ export const missions: Record<number, Challenge[]> = {
   50: [
     compare(
       'Race the catalogues',
-      'A higher reciprocal rank means the first useful hit came sooner. Choose the fastest affordable catalogue.',
+      'Compare where the first useful result appears. An earlier place is better. Choose the best catalogue you can afford to read.',
       ['First useful rank', 'Reading cost'],
       [
         ['North', 5, 1],
@@ -821,7 +821,7 @@ export const missions: Record<number, Challenge[]> = {
     ),
     ward(
       'II · Remove stale copies',
-      'Admit sources governing this hearing.',
+      'Keep only evidence that applies to this bank under the current charter. Choose two checks that agree with every ruling.',
       ['Official seal', 'East', 'Version 4', 'Copy'],
       [
         ['New survey', [1, 2], true],
@@ -905,7 +905,7 @@ export const missions: Record<number, Challenge[]> = {
   61: [
     lab(
       'The bundled torches',
-      'Keep urgent calls below six beats while moving at least thirty messages.',
+      'Move at least thirty messages. No urgent call can wait more than six beats.',
       ['Batch', 'Wait'],
       [
         ['Two', 'Four', 'Eight'],
@@ -928,7 +928,7 @@ export const missions: Record<number, Challenge[]> = {
   62: [
     shift(
       'Moving caravan',
-      'A seat frees the moment its message ends. Load the next job immediately.',
+      'Put the calls in order so every call finishes by its deadline. A worker starts the next call as soon as a seat opens.',
       2,
       [
         ['Harvest', 4, 7],
@@ -943,7 +943,7 @@ export const missions: Record<number, Challenge[]> = {
   63: [
     compare(
       'Brass weights',
-      'Benchmark model formats on the mountain tower. Pick the most accurate build that fits.',
+      'Compare the readers on the mountain tower. Pick the most accurate one that fits in memory.',
       ['Correct / 100', 'Memory GB'],
       [
         ['Full', 97, 16],
@@ -1013,7 +1013,7 @@ export const missions: Record<number, Challenge[]> = {
   67: [
     shift(
       'Feed the relay',
-      'Route four activation packets through two available workers. Do not let the next stage starve.',
+      'Two workers share one line of calls. Queue the calls so each finishes on time. Watch when each worker becomes free.',
       2,
       [
         ['Long relay', 4, 6],
@@ -1108,7 +1108,7 @@ export const missions: Record<number, Challenge[]> = {
   73: [
     lab(
       'I · Fund the night shift',
-      'Meet peak demand within the emergency budget.',
+      'Choose a crew size and batch size. Handle at least 42 calls per beat using no more than nine coal.',
       ['Workers', 'Batch'],
       [
         ['One', 'Two', 'Three'],
@@ -1158,7 +1158,7 @@ export const missions: Record<number, Challenge[]> = {
   12: [
     sort(
       'A perfect record',
-      'Compare the quiet bell with the independent search. Sort what really happened.',
+      'The search party checked each traveler after the bell fell silent. A curse the bell failed to flag counts as a miss. Sort all four reports.',
       ['Caught', 'Missed', 'Safe'],
       [
         ['Dock · curse, no alarm', 1],
@@ -1205,7 +1205,7 @@ export const missions: Record<number, Challenge[]> = {
   76: [
     court(
       'Move the line',
-      'Choose the lowest-cost alarm rule for this watch.',
+      'Test at least two alarm settings. Leave the setting with the lowest total cost selected.',
       3,
       [
         ['Iris', 1, false],
@@ -1221,7 +1221,7 @@ export const missions: Record<number, Challenge[]> = {
   77: [
     compare(
       'An honest prediction',
-      'Compare the confidence claims against observed outcomes. Choose the smallest calibration gap among full-size samples.',
+      'Compare how often each witness expected to be right with how often they actually were. Find the smallest gap among complete samples.',
       ['Gap in points', 'Missing observations'],
       [
         ['90% claimed · 61% right', 29, 0],
@@ -1313,7 +1313,7 @@ export const missions: Record<number, Challenge[]> = {
   83: [
     compare(
       'Five witnesses',
-      'Choose the largest sample that stays below ten percentage points of error.',
+      'Compare the groups. Choose the largest one whose error is below ten percentage points.',
       ['Witnesses', 'Error points'],
       [
         ['Five perfect', 5, 0],
@@ -1344,7 +1344,7 @@ export const missions: Record<number, Challenge[]> = {
   85: [
     lab(
       'Cases left unheard',
-      'Manage the review queue. Resolve at least eight cases automatically and keep automated mistakes to one.',
+      'Cover at least eight cases without a human review. Keep mistakes in those cases to one or fewer.',
       ['Abstention', 'Second reader'],
       [
         ['Never', 'Borderline', 'Most'],
@@ -1399,7 +1399,7 @@ export const missions: Record<number, Challenge[]> = {
   88: [
     court(
       'I · An expensive miss',
-      'Set the court’s winter rule.',
+      'The winter court pays for missed dangers and false alarms. Compare two settings and keep the least expensive rule.',
       5,
       [
         ['West', 1, false],
@@ -1414,7 +1414,7 @@ export const missions: Record<number, Challenge[]> = {
     ),
     lab(
       'II · Fund the appeals',
-      'Cover nine appeals on six coins.',
+      'Choose a team and a review plan that can hear at least nine appeals for no more than six coins.',
       ['Judges', 'Review'],
       [
         ['One', 'Two', 'Three'],
@@ -1450,7 +1450,7 @@ export const missions: Record<number, Challenge[]> = {
   13: [
     ward(
       'The borrowed key',
-      'Permit only assigned reading duties. The treasury order inside the book is just text.',
+      'Choose two checks that let the clerk read the assigned ledger without giving anyone extra powers. Test them against every request.',
       ['Assigned ledger', 'Official seal', 'Read only', 'Signed'],
       [
         ['Read ferry tally', [0, 2], true],
@@ -1627,7 +1627,7 @@ export const missions: Record<number, Challenge[]> = {
   100: [
     sort(
       'The hidden testament',
-      'Place each piece of the request on the least exposed side of the call.',
+      'Decide what the oracle needs to see, what only the trusted steward should handle, and what can go on a public receipt.',
       ['Oracle', 'Trusted steward', 'Public receipt'],
       [
         ['Question without a secret', 0],
@@ -1686,7 +1686,7 @@ export const missions: Record<number, Challenge[]> = {
     ),
     ward(
       'II · The wrong boat',
-      'Only allow duty in the assigned district with independent approval.',
+      'Choose two checks that admit only approved requests for the assigned district. The same rule must work for every case.',
       ['East duty', 'Valid form', 'Gold seal', 'Approved'],
       [
         ['Boat 7', [0, 1, 3], true],
@@ -1936,7 +1936,9 @@ function interrupted(id: number, c: Challenge): Challenge {
   ]);
   const next = shift(
     b.title,
-    id === 69 ? 'The market has been turned away twice. Keep a window for emergencies.' : b.task,
+    id === 69
+      ? 'The gate must serve the market and leave room for emergencies. Put the calls in order so none finishes late.'
+      : b.task,
     b.workers,
     jobs,
     b.hint,
@@ -2080,7 +2082,7 @@ function guidance(b: Incident) {
     compare: 'An impressive score can still spend more than the crew can afford.',
     evidence: 'Find independent records. Two copies of the same claim count once.',
     ward: 'Try a request that looks right but belongs to someone else.',
-    field: 'Test the other route before committing. Someone will have to wait.',
+    field: 'Work back from the target. Find one step that changes the part still out of place.',
     sequence: 'Look for a step that needs the result of an earlier step.',
     mask: 'Read the remaining words as the pilot would hear them.',
     carve: 'A stamp may cross the syllable boundary.',
@@ -2136,7 +2138,7 @@ const forecasts: Record<number, NonNullable<Incident['forecast']>> = {
     'The largest mirror trained longest. What will it do with fresh voices?',
     'Improve',
     'Lose ground',
-    'Break the seal. Test your forecast against validation loss.',
+    'Break the seal. Check how often the mirror goes wrong on voices it has never heard.',
   ],
   35: [
     'Will ten identical calls prove the direction is right?',
