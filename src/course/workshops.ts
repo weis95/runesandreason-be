@@ -48,7 +48,7 @@ export function trail(
       ' to ' +
       end +
       '. Each link must start where the last one ended.',
-    hint: 'Start at the named source. Each destination must be the next source. Tap a link to lift it out.',
+    hint: 'Read the arrows like directions. If one link ends at Charter, the next has to start at Charter. Tap a misplaced link to remove it.',
     tools: links,
     slots,
     ordered: true,
@@ -88,7 +88,7 @@ export function spire(
         ' coal',
     ),
     slots: 2,
-    hint: 'An empty queue still costs fuel. Try pairing a cheap furnace with a stronger one.',
+    hint: 'Add the two capacities, then add the two coal costs. The first total must reach the demand. The second must stay within the coal supply.',
     readings: (d) => [
       'Capacity · ' + rate(d) + ' / ' + demand,
       'Coal · ' + cost(d) + ' / ' + budget,
@@ -117,7 +117,7 @@ export function tribunal(
       ' embers. A false alarm costs one.',
     tools: loss.map((_, i) => 'Threshold ' + (i + 1)),
     slots: 1,
-    hint: 'Try adjacent thresholds. Count the price of every miss as well as every alarm.',
+    hint: 'Raise the threshold one step. Compare the false alarms you saved with the extra curses you missed. Which setting costs fewer embers in total?',
     readings: (d) =>
       d.length
         ? [
@@ -125,7 +125,7 @@ export function tribunal(
             'False alarms · ' + alarms[d[0]],
             'Embers lost · ' + loss[d[0]],
           ]
-        : ['Move the threshold to test the same watch.'],
+        : ['Choose an alarm setting to see the cost. Try another to compare the same travelers.'],
     wins: (d) => loss[d[0]] === Math.min(...loss),
     commit: 'Bind the alarm',
   };
@@ -142,7 +142,7 @@ export function watch(title: string, duty: string, tools: string[], slots = 2): 
       ' using ' +
       slots +
       ' keys. A power can appear twice. Any extra power opens a door to the Prior.',
-    hint: 'Check every grant on a key. The scribe can combine narrow keys.',
+    hint: 'Read every power on both keys. Compare the combined list with the three powers you need. Remove a key if it adds anything else.',
     commit: 'Release the scribe',
   };
 }

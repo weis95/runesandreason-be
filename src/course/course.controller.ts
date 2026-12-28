@@ -366,11 +366,12 @@ export class CourseController {
     else if (!freeIds.includes(id)) throw new NotFoundException();
     const data = advanced[id];
     if (!data) throw new NotFoundException();
+    const frame = encounter(id, [], learner?.voyage);
     return {
-      evidence: data.evidence,
-      encounter: encounter(id, [], learner?.voyage),
+      evidence: frame.mission?.board.title ?? data.evidence,
+      encounter: frame,
       revision: learner?.voyage?.revision ?? 0,
-      instruction: data.instruction,
+      instruction: frame.mission?.board.task ?? data.instruction,
     };
   }
   @Post('quest/:id/play') async play(

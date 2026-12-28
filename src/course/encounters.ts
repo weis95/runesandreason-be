@@ -30,7 +30,7 @@ function index(moves: number[]): Frame {
       : 'An unsigned witness and two repealed laws are mixed into the archive.',
 
     guidance:
-      'The reader sees only two tablets. Find the current ferry rule and its flood exception. Filter hides outdated or unsigned records. Rank moves close matches to the top.',
+      'Filter removes old or unsigned records. Rank brings rules about crossing to the top. You can use both switches together. Check the two titles before you send them.',
     lines: records
       .slice(0, 2)
       .map(
@@ -70,7 +70,7 @@ function vigil(moves: number[]): Frame {
   return {
     title: 'Night candles · ' + (3 - lit.length) + ' remaining',
     guidance:
-      'The old watch already tested dry crossings. Test three different risks it missed. Choose a traveler to spend a candle. Rewind to try a fresh set.',
+      'Choose a traveler to spend a candle and see the gate’s decision. Test three risks the dry crossings missed. Rewind to start again with all three candles.',
     lines: lit.map((i) => outcomes[i]),
     actions: [
       ...shades.map((label, i) => ({
@@ -101,7 +101,7 @@ function keys(moves: number[]): Frame {
       : chosen.length + ' keys granted · Test the doors',
     title: 'The scribe’s key ring',
     guidance:
-      'The scribe must check the tide and warn the village. Give only the keys this job needs. Test the four doors before handing over the ring. Changing any key clears the test.',
+      'Select a key to allow that action. Test the four doors to see which ones open. Changing any key clears the test. Test again before handing over the ring.',
     message:
       probe !== undefined && attempts[probe]
         ? '“' +
@@ -125,7 +125,7 @@ function keys(moves: number[]): Frame {
 export function encounter(id: number, moves: number[] = [], trail: Trail = {}): Frame {
   if (id >= 8) return missionFrame(id, moves, trail);
   const frame = campaignFrame(id, moves, (draft) => trialFrame(id, draft));
-  return { ...frame, hint: frame.hint ?? retryHint(id) };
+  return { ...frame, hint: frame.hint ?? retryHint(id, trail, moves) };
 }
 export function trialFrame(id: number, moves: number[] = []): Frame {
   switch (id) {

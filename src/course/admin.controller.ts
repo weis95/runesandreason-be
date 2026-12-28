@@ -119,10 +119,11 @@ export class AdminController {
       return { correct, message: correct ? resultNote(id, {}, moves) : retryHint(id, {}, moves) };
     }
     if (!lesson) return {};
+    const frame = encounter(id, action === 'open' ? [] : moves);
     return {
-      evidence: lesson.evidence,
-      instruction: lesson.instruction,
-      encounter: encounter(id, action === 'open' ? [] : moves),
+      evidence: frame.mission?.board.title ?? lesson.evidence,
+      instruction: frame.mission?.board.task ?? lesson.instruction,
+      encounter: frame,
     };
   }
 

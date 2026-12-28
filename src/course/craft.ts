@@ -152,7 +152,7 @@ function flood(p: Tool<'breakwater'>, m: number[]) {
 function score(p: Tool<'rubric'>, m: number[]) {
   return p.points.map((row) => row.reduce((sum, w, i) => sum + w * m[i], 0));
 }
-const joins = [
+export const joins = [
   [0, 1],
   [0, 2],
   [0, 3],

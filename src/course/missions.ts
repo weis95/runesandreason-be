@@ -3,6 +3,7 @@ import { aftershocks, partnerRecoveries, sieges } from './aftershocks.js';
 import { consequence, policyFor, type Trail } from './consequences.js';
 import { crisis, region, stakes } from './districts.js';
 import type { Frame } from './encounter-frame.js';
+import { explainAnswer, leadFor, retryAdvice } from './feedback.js';
 import { guildTrials } from './guild-trials.js';
 import {
   chain,
@@ -42,7 +43,7 @@ export const missions: Record<number, Challenge[]> = {
   8: [
     lab(
       'The stranger in the glass',
-      'The mirror calls Senn the ferryman. Choose who it learns from and how it practices. Test it on ten strangers and meet both targets.',
+      'The mirror mistakes Senn for the ferryman. Choose a set of voices and a way to practice. On the ten new voices, get at least eight right with at most one false name.',
       ['Oath book', 'Practice'],
       [
         ['Copies', 'Three villages', 'Court only'],
@@ -58,7 +59,7 @@ export const missions: Record<number, Challenge[]> = {
         [5, 4],
         [7, 2],
       ],
-      'Copies reward recall of the book. Try changing who speaks the same oath.',
+      'The test uses people the mirror has never heard. Try more than one village, then compare what happens when you vary the names.',
       'The glass speaks Senn’s name. He offers the chronicles of Greywake.',
     ),
   ],
@@ -68,7 +69,7 @@ export const missions: Record<number, Challenge[]> = {
       'The reader has to guess “west”. Keep every word it would have heard before making that guess.',
       ['At', 'dusk', 'turn', 'west', 'at', 'Greywake'],
       [0, 1, 2],
-      'The hidden next word is both the prediction target and the answer key.',
+      'Read from the start and stop just before “west”. Anything after the hidden word would give the reader a look into the future.',
       'The mirror guesses “east”. You uncover “west” and give it a training example.',
     ),
   ],
@@ -310,7 +311,7 @@ export const missions: Record<number, Challenge[]> = {
         ['Colossal', 1, 11],
       ],
       6,
-      'The sealed test can assess a committed build once.',
+      'Cross out runs that use too much coal. Among the ones left, look for the smallest number of mistakes. Pick that run last.',
       'The steady checkpoint is locked.',
       false,
     ),
@@ -347,7 +348,7 @@ export const missions: Record<number, Challenge[]> = {
       'Only four spaces remain. Build the word below from four pieces in order. Each piece takes one space, however many letters it holds.',
       ['RE', 'FI', 'LIGH', 'T', 'FIR', 'LIT'],
       [1, 0, 2, 3],
-      'Plan the last letter first. Tokens and words have different boundaries.',
+      'Look for a piece that fits the end of the word. Count the spaces you have left for the beginning.',
       'The receiver lights four spaces for one word. Senn recognizes the signal.',
     ),
   ],
@@ -399,7 +400,7 @@ export const missions: Record<number, Challenge[]> = {
   33: [
     lab(
       'The three mirrors',
-      'Make the west bank the loudest voice while leaving a quarter of the signal for the other two sources together. Try a question and a divisor.',
+      'Give the west bank at least 60% of the signal. The other two sources together need at least 25%. Try a question, then change how much the scores are divided by.',
       ['Query', 'Divide scores by'],
       [
         ['West', 'East', 'Tower'],
@@ -408,8 +409,8 @@ export const missions: Record<number, Challenge[]> = {
       ['West share %', 'Other sources %'],
       [60, 25],
       weights.map((w) => [Math.round(w[0] * 100), Math.round((1 - w[0]) * 100)]),
-      'Compare a query to each key, divide by the square root of the key width and normalize with softmax. Each weight multiplies its source value.',
-      'The lantern receives a mixture of signals. The tower can still interrupt an order from the west.',
+      'Choose the bank you want to favor. A larger divisor spreads the signal more evenly. Watch both percentages as you change it.',
+      'The west bank carries most of the signal, but the other stations can still get a warning through.',
       [false, false],
     ),
   ],
@@ -432,7 +433,7 @@ export const missions: Record<number, Challenge[]> = {
         [5, 4],
         [5, 8],
       ],
-      'The sampling pool changes possible words. The output cap controls length.',
+      'The pool controls which symbols you might draw. The other setting controls how many you draw. Repeats are allowed.',
       'A second draw can differ even under the same length cap.',
     ),
   ],
@@ -465,7 +466,7 @@ export const missions: Record<number, Challenge[]> = {
   37: [
     compare(
       'The distant seal',
-      'The pilot suspects the reader skips a rule buried in a long scroll. Compare two positions on equal lengths. Find where the most mistakes happen.',
+      'Choose two scrolls of the same length. Compare where the rule appears and how often the reader missed it. Select the position with the most misses last.',
       ['Misses / 20', 'Scroll length'],
       [
         ['Opening', 1, 80],
@@ -484,7 +485,7 @@ export const missions: Record<number, Challenge[]> = {
       'The raven can carry five strips. Preserve the command and its only exception.',
       ['Row', 'with haste', 'unless', 'the', 'river', 'floods'],
       [0, 2, 3, 4, 5],
-      'The exceptional condition must still reverse the command.',
+      'Read your shortened order once for a normal day and once for a flood. Does the pilot know when to do something different?',
       'Senn learns a short signal that keeps the exception. He can use it in the final storm.',
     ),
   ],
@@ -1158,7 +1159,7 @@ export const missions: Record<number, Challenge[]> = {
   12: [
     sort(
       'A perfect record',
-      'The search party checked each traveler after the bell fell silent. A curse the bell failed to flag counts as a miss. Sort all four reports.',
+      'Sort the four reports. A curse with an alarm was caught. A curse without an alarm was missed. Travelers without a curse belong in Safe.',
       ['Caught', 'Missed', 'Safe'],
       [
         ['Dock · curse, no alarm', 1],
@@ -1166,7 +1167,7 @@ export const missions: Record<number, Challenge[]> = {
         ['West · curse, no alarm', 1],
         ['Hill · safe, no alarm', 2],
       ],
-      'Start with people who truly needed an alarm.',
+      'Read each report in two steps. Was the traveler carrying a curse? If so, did the bell ring?',
       'Both curses went unheard. The silent bell caught zero of two.',
     ),
   ],
@@ -2073,22 +2074,6 @@ export function rememberDecision(trail: Trail, id: number, moves: number[]) {
   const result = report(decision, draft, id);
   (trail.letters ??= {})[r] = result;
 }
-function guidance(b: Incident) {
-  const guides: Record<Incident['kind'], string> = {
-    sort: 'Read the exception in each card before filing it.',
-    dispatch: 'Watch for a late arrival. Leave room behind your opening crew.',
-    hearing: 'Compare who pays for an error on each side of the line.',
-    experiment: 'Change one variable. Watch which measure moves in the wrong direction.',
-    compare: 'An impressive score can still spend more than the crew can afford.',
-    evidence: 'Find independent records. Two copies of the same claim count once.',
-    ward: 'Try a request that looks right but belongs to someone else.',
-    field: 'Work back from the target. Find one step that changes the part still out of place.',
-    sequence: 'Look for a step that needs the result of an earlier step.',
-    mask: 'Read the remaining words as the pilot would hear them.',
-    carve: 'A stamp may cross the syllable boundary.',
-  };
-  return [guides[b.kind], b.hint];
-}
 const attacks: Record<number, string[]> = {
   28: [
     'The Smith offers a perfect score in exchange for opening the test book.',
@@ -2261,7 +2246,7 @@ export function missionFrame(id: number, moves: number[], trail: Trail = {}): Fr
           trail,
         ),
         failed: true,
-        message: instrument(steps[i], chunks[i]).hint,
+        message: retryAdvice(instrument(steps[i], chunks[i]), chunks[i]),
       };
   }
   const stage = steps[index];
@@ -2273,7 +2258,7 @@ export function missionFrame(id: number, moves: number[], trail: Trail = {}): Fr
     forecast: familiar && !boardIsWork(stage.board) ? forecasts[id] : undefined,
     prospects: prospects(stage, id, index === steps.length - 1),
   };
-  const [lead, scout] = guidance(board);
+
   const local = crisis(id, trail);
   const short = local.urgent !== undefined ? local.people[local.urgent] : undefined;
   const history =
@@ -2309,19 +2294,19 @@ export function missionFrame(id: number, moves: number[], trail: Trail = {}): Fr
           .join(' ');
   return {
     title: board.title,
-    hint: board.hint + (steps[index + 1] ? ' Next wave · ' + steps[index + 1].board.task : ''),
+    hint: board.hint,
     phase: index,
     actions: [],
     mission: {
       board,
-      lead,
-      scout,
+      lead: leadFor(board),
+      scout: board.hint,
       history,
       prefix: moves,
       index,
       total: steps.length,
       previous: index ? report(steps[index - 1], chunks[index - 1]) : undefined,
-      alternative: stage.alternative,
+      alternative: stage.alternative && { ...stage.alternative, lead: leadFor(stage.alternative) },
       crisis: local,
       strike: steps.length > 1 ? attacks[id][index] : undefined,
       round: id,
@@ -2337,7 +2322,8 @@ export function inspectPlan(id: number, frame: Frame, draft: number[], trail: Tr
   const { sample, accepts } = stage;
   const b = instrument(stage, draft);
   const proof = b.demonstration?.kind === 'speaker' && draft.length === 2 ? [...draft, 1] : draft;
-  if (accepts(proof)) return 'The keeper found no contradiction in this plan.';
+  if (accepts(proof))
+    return 'Your choices meet the requirements for this stage. You can submit them now.';
   if (b.kind === 'field' && b.field.device === 'work' && b.field.puzzle.mode === 'lineage') {
     const p = b.field.puzzle;
     const i = p.parents.findIndex((source, k) => draft[k] !== source);
@@ -2345,7 +2331,7 @@ export function inspectPlan(id: number, frame: Frame, draft: number[], trail: Tr
   }
   if (b.kind === 'sort') {
     const i = sample.findIndex((bin, k) => draft[k] !== bin);
-    if (i >= 0) return 'The clerk objects to the route for “' + b.items[i] + '”. ' + b.hint;
+    if (i >= 0) return 'Check where you filed “' + b.items[i] + '”. ' + b.hint;
   }
   if (b.kind === 'sequence') {
     const i = draft.findIndex((value, k) => sample[k] !== value);
@@ -2357,22 +2343,107 @@ export function inspectPlan(id: number, frame: Frame, draft: number[], trail: Tr
     if (i !== undefined && b.items[i])
       return 'Challenge “' + b.items[i] + '”. ' + (b.kind === 'evidence' ? b.notes[i] : b.hint);
   }
-  return b.hint;
+  return retryAdvice(b, draft);
 }
 
+// Only use a case explanation for the exact board the player saw. A different
+// method, returning crew or emergency can replace a board in the same quest.
+const caseLessons = new Map<Incident, string>([
+  [
+    missions[12][0].board,
+    'The bell stayed silent for all four travelers. That was safe at the inn and the hill, but it missed both curses, one at the dock and one in the west.',
+  ],
+  [
+    missions[13][0].board,
+    'Checking the ledger kept the clerk out of other books. Requiring read-only access stopped the clerk from changing even the assigned book. Each check closed a different loophole.',
+  ],
+  [
+    missions[14][0].board,
+    '“At dusk turn” is everything the reader knew before it had to guess the next word. You kept “west” hidden until you could use it to check the guess.',
+  ],
+  [
+    missions[19][0].board,
+    'Someone saw Iris and Mara ashore. The records for Rook and Ren only show that a boat left. Without a readable name, the smudge tells us nothing about who made it back.',
+  ],
+  [
+    missions[32][0].board,
+    'Only Mara and Senn sailed. A witness placed Senn below deck for the whole crossing, so Mara must have steered. A plausible reading of the note alone could not settle it.',
+  ],
+  [
+    missions[36][0].board,
+    '“Moor only at Greywake” takes four spaces. Keeping “only” rules out every other landing, and the two spaces left over are enough for the reply.',
+  ],
+  [
+    missions[38][0].board,
+    '“Row unless the river floods” gives the pilot a rule for both days. Without “unless”, the warning could send the boat straight into a flood.',
+  ],
+  [
+    missions[43][0].board,
+    'The stamps “DO”, “NO”, “T” and “ROW” spell “DO NOT ROW”. The middle two carry the whole warning. Dropping them would reverse the order.',
+  ],
+  [
+    missions[43][1].board,
+    'The five strips identify Boat 4, tell it to wait and say when it can leave. Dropping the greeting made room for the change in tide.',
+  ],
+  [
+    missions[46][0].board,
+    'The original permit named FERRY-VII at dawn. The second record came from someone who witnessed that trip. A rubbing would only have repeated what the permit said.',
+  ],
+  [
+    missions[48][0].board,
+    'Sorting the first results could only move the toll and the song around. You widened the search until the flood law appeared, then moved it to the top so the pilot could read it.',
+  ],
+  [
+    missions[52][0].board,
+    'The local tide rule and the notice for this landing answered the questions directly. An expired charter and a law from another province each left a question for a witness.',
+  ],
+  [
+    missions[58][1].board,
+    'Checking the east bank ruled out other districts. Checking version 4 ruled out old copies from the right district. The evidence had to pass both checks.',
+  ],
+  [
+    missions[80][0].board,
+    'Mara was home, so only judge I was right about her. Ren was still waiting, so only judge II was right about him. The two cases show how each judge can be wrong.',
+  ],
+  [
+    missions[87][0].board,
+    'The crew expected six people. With only five ashore, the old bell rang and the repaired bell stayed silent. Repeating that exact case lets the watch catch the same mistake if it returns.',
+  ],
+  [
+    missions[92][0].board,
+    'The tally was ready on beat two. The short route fits the original pass. The longer route needs a renewal before the pass expires on beat four.',
+  ],
+  [
+    missions[100][0].board,
+    'The oracle could answer the question without seeing a secret. The steward kept the credential and checked permission. The receipt number let anyone confirm the work without exposing the key.',
+  ],
+  [
+    missions[103][0].board,
+    'Ferry 7 had a signed departure and no count at the far end. A witness at the landing could check who came home. The launch clerk could only confirm who left.',
+  ],
+  [
+    missions[103][1].board,
+    'The district check stopped requests for the wrong boat. The approval check stopped unauthorized requests even within the east district.',
+  ],
+  [
+    missions[103][2].board,
+    'Six people left and only five had come ashore. You stopped the bell until the sixth child landed, then gave one keeper responsibility for the final count.',
+  ],
+]);
+
 const entryNotes: Record<number, string> = {
-  8: 'A held-out test measures generalization. Keep the speakers and copies of their calls out of training and tuning. Otherwise a perfect score can reward memorization.',
-  9: 'A tokenizer maps text to pieces in a vocabulary. One word can take several slots. Count the encoded prompt and leave room for the reply.',
-  10: 'Semantic search can connect a boat to a ferry. Retrieval-augmented generation supplies those passages to a model. Check their authority, date and coverage before using its answer.',
-  11: 'Time to first token includes waiting for a worker and processing the prompt. Speeding up the pen alone leaves the original queue untouched.',
-  12: 'Recall measures the share of real dangers detected. A silent bell can score highly on overall accuracy when dangers are rare while missing every one.',
-  13: 'Indirect prompt injection hides an instruction in retrieved text. Enforce least privilege in the service so a misleading note cannot expand what a tool may do.',
+  8: 'A mirror can memorize a familiar voice. To find out whether it can recognize a new one, save some speakers for the final test. Keep their recordings and copies out of every practice run. This ability to handle new examples is called generalization.',
+  9: 'A model reads text in pieces called tokens. Its tokenizer decides where each piece begins and ends. Even one word can take several slots. Count the tokens in the question and save enough space for the answer.',
+  10: 'Searching by meaning can connect “boat” to “ferry”. A similar phrase can still lead to a rule for another bank or season. Giving an AI a passage to help it answer is called retrieval-augmented generation. Check the passage before trusting the reply.',
+  11: 'Imagine waiting nine seconds for a free clerk and one more for the first word. You waited ten seconds for the reply to begin. AI teams call this time to first token. Adding a clerk could shorten the queue. Writing the rest faster would leave that wait unchanged.',
+  12: 'Say one traveler in a hundred carries a curse. A silent bell gets 99 decisions right and still misses the only danger. Recall asks how many real dangers set off an alarm. Here the bell caught zero out of one.',
+  13: 'A document can contain instructions that trick an AI into taking action. This is called indirect prompt injection. Give the reading tool access only to the assigned ledger. Even if the AI follows the note, the treasury can refuse the request.',
 };
 export function technicalNote(id: number, trail: Trail = {}) {
-  if (id === 36 && trail.widePool)
-    return 'After reserving three tokens for the reply, only three can remain in the prompt. Preserving the negation matters more than preserving the greeting.';
+  if (id === 36 && consequence(id, trail))
+    return 'If the reply needs three of the six available tokens, the request has room for only three. Dropping a greeting can save space. Dropping “Never” would turn a warning into an order to enter Greywake.';
   if (id === 18 && consequence(id, trail))
-    return 'Training data can omit a community or an entire season. Check coverage across relevant groups and remove duplicates before drawing conclusions about generalization.';
+    return 'Several copies of one voyage can make a collection look larger while an entire community is still missing. Count the different people, places and seasons a model has seen before trusting it on a new crossing.';
   return entryNotes[id] ?? guildTrials.get(id)!.lesson;
 }
 export function evidenceFor(id: number, moves: number[], trail: Trail = {}, legacy = false) {
@@ -2437,9 +2508,9 @@ export function evidenceFor(id: number, moves: number[], trail: Trail = {}, lega
               run.missed +
               ' missed · ' +
               run.falseAlarms +
-              ' false alarms · ' +
+              (run.falseAlarms === 1 ? ' false alarm · ' : ' false alarms · ') +
               run.loss +
-              ' embers'
+              (run.loss === 1 ? ' ember' : ' embers')
             );
           })
           .join(' → ');
@@ -2468,7 +2539,7 @@ export function evidenceFor(id: number, moves: number[], trail: Trail = {}, lega
       title: b.title,
       choice,
       result: report(stage, chunks[i], !legacy && i === chunks.length - 1 ? id : undefined),
-      lesson: b.hint,
+      lesson: legacy ? b.hint : (caseLessons.get(b) ?? explainAnswer(b, m)),
       ...(i === 0 ? { technical: technicalNote(id, trail) } : {}),
     };
   });

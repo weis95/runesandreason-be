@@ -59,6 +59,7 @@ export type Incident = Instrument & {
   title: string;
   task: string;
   hint: string;
+  lead?: string;
   effect: string;
   live?: number;
   reactions?: string[];

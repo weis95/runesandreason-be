@@ -10,6 +10,8 @@ import {
   guestMarkers,
   prerequisites,
   winningMoves as proofs,
+  resultNote,
+  retryHint,
 } from './quests.js';
 
 import { splitTrial, stages } from './campaign.js';
@@ -681,4 +683,77 @@ it('rejects invalid casts and accepts either order for the flood barriers', () =
   expect(tide.accepts([2, 1, 0, 1])).toBe(true);
   expect(tide.accepts([2, 1, 2, 1])).toBe(false);
   expect(tide.accepts([2, 0, 0, 1])).toBe(false);
+});
+
+describe('help follows the current puzzle', () => {
+  it.each([3, 4, 7])('changes the clue after the workshop in quest %i', (id) => {
+    const board = stages(id)[0];
+    const trial = campaign(id, [...solution(board)!, 6]);
+    expect(trial.workshop).toBeFalsy();
+    expect(trial.hint).toBeTruthy();
+    expect(trial.hint).not.toEqual(campaign(id).hint);
+    expect(retryHint(id, {}, [])).toBe(board.hint);
+    expect(retryHint(id, {}, [...solution(board)!, 6])).toBe(trial.hint);
+  });
+
+  it('distinguishes the two versions of the final gate', () => {
+    for (const [moves, word] of [
+      [[3, 1, 6, 4, 3, 6, 3, 0], 'secret word'],
+      [[3, 1, 6, 0, 2, 6, 2, 1], 'borrowed name'],
+    ] as const) {
+      const path = [...moves];
+      for (const length of [0, 1, 3, 4]) {
+        const draft = path.slice(0, length);
+        expect(retryHint(5, {}, draft)).toBe(campaign(5, draft).hint);
+      }
+      const last = campaign(5, path.slice(0, 6));
+      expect(last.hint).toEqual(retryHint(5, {}, path.slice(0, 6)));
+      expect(resultNote(5, {}, path)).toContain(word);
+    }
+  });
+
+  it('uses the active wave and selected method in the guide, retries and final record', () => {
+    for (let id = 8; id < 104; id++) {
+      const path = proofs[id],
+        log = evidenceFor(id, path);
+      const prefix: number[] = [];
+      for (const [index, draft] of parts(path).entries()) {
+        const frame = campaign(id, prefix);
+        const current = frame.mission!.board;
+        expect(frame.hint).toBe(current.hint);
+        expect(frame.mission!.lead).toBeTruthy();
+        expect(current).not.toHaveProperty('why');
+        if (frame.mission?.alternative) {
+          expect(frame.mission.alternative.lead).toBeTruthy();
+          expect(frame.mission.alternative.lead).not.toBe(frame.mission.lead);
+        }
+        expect(log[index].lesson).not.toBe(current.hint);
+        expect(log[index].lesson).not.toMatch(/undefined|NaN|\.{2}/);
+        expect(resultNote(id, {}, path)).toContain(log[index].lesson);
+        if (index > 0) {
+          expect(retryHint(id, {}, prefix)).toBe(current.hint);
+          expect(frame.hint).not.toBe(campaign(id).hint);
+        }
+        prefix.push(...draft, 6);
+      }
+    }
+  });
+  it('explains the actual records and tools on alternate routes', () => {
+    const changed = { decisions: { 34: 1 } };
+    expect(evidenceFor(36, proofs[36])[0].lesson).toContain('Moor only at Greywake');
+    const [entry] = evidenceFor(36, missionSolution(36, changed), changed);
+    expect(entry.lesson).toContain('Never enter Greywake');
+    expect(entry.technical).toContain('three of the six');
+    for (const id of [64, 65, 94]) {
+      expect(evidenceFor(id, proofs[id])[0].choice).toMatch(/Final (heights|levels)/);
+    }
+    expect(evidenceFor(16, [1, 1])[0].lesson).toContain('5 boats');
+    expect(evidenceFor(16, [1, 2])[0].lesson).toContain('7 boats');
+  });
+  it('uses measurements from the attempt rather than the sample solution', () => {
+    expect(retryHint(8, {}, [0, 0])).toContain('You got 2 for “New voices”');
+    expect(retryHint(8, {}, [0, 0])).toContain('at least 8');
+    expect(evidenceFor(26, [2, 1])[0].lesson).toContain('caught 8 real cries');
+    expect(evidenceFor(26, [1, 0])[0].lesson).toContain('caught 9 real cries');
+  });
 });

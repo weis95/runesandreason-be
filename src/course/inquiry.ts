@@ -1,4 +1,4 @@
-import { measure, ranges, type Craft } from './craft.js';
+import { joins, measure, ranges, type Craft } from './craft.js';
 // The same rules drive the live preview and the independent server replay.
 export type Inquiry =
   | Craft
@@ -160,6 +160,18 @@ export function readInquiry(p: Inquiry, m: number[]): string {
 export function describeInquiry(p: Inquiry, m: number[]) {
   const result = readInquiry(p, m);
   switch (p.mode) {
+    case 'keyway':
+      return 'Cuts from left to right · ' + m.join(', ') + ' → Final heights · ' + result;
+    case 'hold':
+      return (
+        'Starting columns · ' + m.map((n) => n + 1).join(', ') + ' → Final heights · ' + result
+      );
+    case 'pools':
+      return (
+        m.map((i) => joins[i].map((n) => 'ABCD'[n]).join(' + ')).join(' → ') +
+        ' → Final levels · ' +
+        result
+      );
     case 'flush':
       return (
         m

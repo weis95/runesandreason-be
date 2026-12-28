@@ -51,7 +51,7 @@ const judgment = gate(
     ['Bone scribe', 'listed, matched, bright crest, no writ', [0, 1, 2], true],
     ['Hollow Prior', 'listed, borrowed name, bright crest and writ', [0, 1, 3], false],
   ],
-  'The hound has a faded mark and no writ. The Prior stole a real mark from someone else.',
+  'Look at the hound’s record first. Which two checks can it pass despite the faded crest and missing writ?',
   'Turn the gate against him',
 );
 const ashJudgment = gate(
@@ -63,7 +63,7 @@ const ashJudgment = gate(
     ['Bone scribe', 'speaks the word, carries a writ, Watch confirms', [0, 1, 3], true],
     ['Hollow Prior', 'rings the bell, carries a writ, fools the Watch', [1, 2, 3], false],
   ],
-  'The Watch can be fooled. Who knows the secret word as well as having a witness?',
+  'Ash has hidden the marks. Compare what the hound can prove with what the child and the Prior can each prove.',
   'Turn the gate against him',
 );
 function siege(heavy: boolean) {
@@ -78,7 +78,7 @@ function siege(heavy: boolean) {
 const intents = [
   'He plants a forged writ. Link the Watch to the register for a quiet alarm, or to the law for a stronger siege.',
   'He floods the archive with petitions. If the queue grows, the gate falls.',
-  'The dry pilgrim returns from the vigil without a crest. The Prior is wearing it. Can the gate still tell them apart?',
+  'The Prior has a borrowed crest. Find two checks that let the hound and scribe through while stopping the Prior and the child.',
 ];
 export function stages(id: number, moves: number[] = []): Workshop[] {
   if (id === 5)
