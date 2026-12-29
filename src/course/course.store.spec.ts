@@ -267,6 +267,17 @@ it('keeps the best mark across replays and rules out flawless runs with a flare'
     expect(await play(1, true)).toEqual({ 0: 3 });
     expect(await store.answer(user, 0, [], false, undefined, 4)).toBe(false);
     expect((await store.view(user)).marks).toEqual({ 0: 3 });
+    // The Keeper's Vow improves the mark but cannot rekindle a second gold reward.
+    const day = new Date().toISOString().slice(0, 10);
+    await store.db.run(
+      'UPDATE learners SET rhythm=$2 WHERE id=$1',
+      user.id,
+      JSON.stringify({ embers: 0 }),
+    );
+    expect(await store.answer(user, 0, winningMoves[0], false, undefined, 4, day)).toBe(true);
+    expect((await store.view(user)).rhythm.embers).toBe(0);
+    expect(await store.answer(user, 1, winningMoves[1], false, undefined, 3, day)).toBe(true);
+    expect((await store.view(user)).rhythm.embers).toBe(1);
   } finally {
     await store.db.close();
   }

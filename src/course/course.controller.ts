@@ -29,6 +29,7 @@ import { env } from '../config/env.config.js';
 import { CourseStore, deathsSchema } from './course.store.js';
 import type { Frame } from './encounter-frame.js';
 import { encounter } from './encounters.js';
+import { bossChallenge, explain, explainAsGuest, prompt } from './explanations.js';
 import { collectFamiliar, familiars, sendFamiliar } from './familiars.js';
 import { queuePaidInvoice } from './invoice-email.js';
 import { inspectPlan } from './missions.js';
@@ -67,6 +68,7 @@ const movesSchema = (id: number) =>
     revision: z.int().nonnegative().optional(),
     flare: z.boolean().default(false),
     mark: z.int().min(1).max(4).default(1),
+    day: z.iso.date().optional(),
   });
 function requireSamePlayer(id?: string, owner?: string) {
   if (id !== owner)
@@ -126,6 +128,7 @@ export class CourseController {
     return {
       account: user ? await this.store.view(user) : null,
       paymentPending: Boolean(user?.checkout && !user.paid),
+      leaderboard: env.LEADERBOARD_ENABLED === 'true' || undefined,
     };
   }
   @Post('reconcile') async reconcile(@Headers('cookie') cookie: string) {
@@ -377,9 +380,11 @@ export class CourseController {
           offset: z.int().min(-840).max(840),
         }),
       ])
+      .and(z.object({ owner: z.uuid() }))
       .safeParse(input);
     if (!data.success) throw new BadRequestException();
     const d = data.data;
+    requireSamePlayer(user.id, d.owner);
     if (d.kind === 'remind') return { rhythm: await this.store.remind(user, d.remind, d.offset) };
     if (d.kind === 'adopt') return { rhythm: await this.store.adoptWatch(user, d) };
     return this.store.keep(user, d);
@@ -409,10 +414,12 @@ export class CourseController {
     @Headers('cookie') cookie: string,
     @Query('period') period = 'week',
   ) {
+    if (env.LEADERBOARD_ENABLED !== 'true') throw new NotFoundException();
     const user = await this.store.learner(sessionToken(cookie));
     return this.store.board(user?.id, period === 'all' ? 'all' : 'week');
   }
   @Post('board/name') async boardName(@Headers('cookie') cookie: string, @Body() input: unknown) {
+    if (env.LEADERBOARD_ENABLED !== 'true') throw new NotFoundException();
     const user = await this.store.require(sessionToken(cookie));
     const data = z
       .object({
@@ -508,6 +515,7 @@ export class CourseController {
     return {
       evidence: frame.mission?.board.title ?? data.evidence,
       encounter: frame,
+      challenge: learner ? await bossChallenge(this.store, learner, id) : undefined,
       revision: learner?.voyage?.revision ?? 0,
       instruction: frame.mission?.board.task ?? data.instruction,
     };
@@ -566,6 +574,7 @@ export class CourseController {
           data.data.flare,
           data.data.revision,
           data.data.mark,
+          data.data.day,
         )
       : correctMoves(id, data.data.moves);
     return {
@@ -573,8 +582,50 @@ export class CourseController {
       explanation: correct
         ? resultNote(id, user?.voyage, data.data.moves)
         : retryHint(id, user?.voyage, data.data.moves),
+      // A correct answer brings the "why did that work?" prompt, without its answer key.
+      explain: correct ? prompt(id, user?.id) : undefined,
       account: user ? await this.store.view(await this.store.require(token)) : null,
     };
+  }
+  /** The prompt for a quest the player has finished; guests may ask only for free quests. */
+  @Header('Cache-Control', 'private, no-store') @Get('explain/:id') async explainPrompt(
+    @Headers('cookie') cookie: string,
+    @Param('id') raw: string,
+  ) {
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id < 0 || id > 103) throw new BadRequestException();
+    const user = await this.store.learner(sessionToken(cookie));
+    if (!user && !freeIds.includes(id)) throw new NotFoundException();
+    if (user) {
+      if (!user.paid && !freeIds.includes(id))
+        throw new ForbiddenException('Join the guild first.');
+      if (!(await this.store.progress(user.id)).includes(id))
+        throw new ForbiddenException('Finish this quest first.');
+    }
+    const p = prompt(id, user?.id);
+    if (!p) throw new NotFoundException();
+    return p;
+  }
+  @Post('explain/:id') async explainAnswer(
+    @Headers('cookie') cookie: string,
+    @Param('id') raw: string,
+    @Body() body: unknown,
+  ) {
+    const id = Number(raw);
+    const data = z
+      .object({
+        choice: z.int().min(0).max(2),
+        day: z.iso.date(),
+        boss: z.int().min(0).max(103).optional(),
+        owner: z.uuid().optional(),
+      })
+      .safeParse(body);
+    if (!data.success || !Number.isInteger(id) || id < 0 || id > 103)
+      throw new BadRequestException();
+    const user = await this.store.learner(sessionToken(cookie));
+    requireSamePlayer(user?.id, data.data.owner);
+    if (!user) return explainAsGuest(id, data.data.choice);
+    return explain(this.store, user, { quest: id, ...data.data });
   }
   @Get('certificate/:seal') async certificate(@Param('seal') seal: string) {
     const row = await this.store.db.get<{ id: string; name: string; issued: string; seal: string }>(

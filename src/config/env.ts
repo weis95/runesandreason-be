@@ -13,6 +13,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose']).default('log'),
 
+  LEADERBOARD_ENABLED: z.enum(['true', 'false']).default('false'),
   TRUSTED_PROXIES: commaSeparatedList.default([]),
   DATABASE_URL: z.string().optional(),
   DATABASE_CA_FILE: z.string().optional(),

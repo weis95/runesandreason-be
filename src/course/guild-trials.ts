@@ -17,7 +17,7 @@ export const guildTrials = new Map(
       id: 16,
       requires: [14],
       lesson:
-        'The first guess was four boats too low. A move in the right direction brings it closer to six, but a very large move can take it past six and make the error worse. Gradient descent uses the slope of the error to choose which way to move.',
+        'The mirror needed to predict six boats. A move in the right direction brings the prediction closer to six, but a very large move can take it past six and make the error worse. Gradient descent uses the slope of the error to choose which way to move.',
     },
     {
       id: 17,

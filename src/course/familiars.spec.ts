@@ -57,7 +57,10 @@ it('hides the answer, keeps the timer on the server and rewards a sound instruct
     );
     await passTime(store, user.id);
     const back = await collectFamiliar(store, user, 0);
-    expect(back.report).toMatchObject({ success: true, rewards: { ember: true, trust: true } });
+    expect(back.report).toMatchObject({
+      success: true,
+      rewards: { ember: true, bank: 2, trust: true },
+    });
     expect(back.view.trust).toBe(1);
     expect((await store.rhythm(user.id)).embers).toBe(2);
     await expect(collectFamiliar(store, user, 0)).rejects.toThrow('not returned');

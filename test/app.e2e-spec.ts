@@ -9,6 +9,7 @@ import { env } from '../src/config/env.config.js';
 import type { Trail } from '../src/course/consequences.js';
 import { CourseStore } from '../src/course/course.store.js';
 import type { Frame } from '../src/course/encounter-frame.js';
+import { explanations } from '../src/course/explain-content.js';
 import { missionSolution, rememberDecision } from '../src/course/missions.js';
 import { issueSetup } from '../src/course/owner-setup.js';
 import { winningMoves } from '../src/course/quests.js';
@@ -256,7 +257,10 @@ describe('rune-and-reason-be (e2e)', () => {
         .post('/course/quest/' + q)
         .send({ moves, owner: fresh.id, revision, flare: q === 14, mark: 3 })
         .expect(201);
-      expect(response.body).toMatchObject({ correct: true });
+      expect(response.body).toMatchObject({ correct: true, explain: { quest: q } });
+      const { explain } = response.body as { explain: { choices: string[] } };
+      expect(explain.choices).toHaveLength(3);
+      expect(Object.keys(explain).sort()).toEqual(['choices', 'quest', 'question']);
       revision = accountOf(response).revision;
       return accountOf(response);
     };
@@ -373,7 +377,18 @@ describe('rune-and-reason-be (e2e)', () => {
       await client.get(path).expect(403);
       const gateway = [5, 1, 3, 0, 4, 7][(id - 28) / 15];
       await store.db.run('INSERT INTO progress(learner,quest) VALUES($1,$2)', owner, gateway);
+      // Leave earlier mistakes unresolved to check that each boss picks its own district.
+      const review = '/course/explain/' + (id - 1);
+      const question = await client.get(review).expect(200);
+      const wrong = explanations[id - 1].choices.find((c) => c.contrast)!.text;
+      const choice = (question.body as { choices: string[] }).choices.indexOf(wrong);
+      await client
+        .post(review)
+        .send({ owner, choice, day: new Date().toISOString().slice(0, 10) })
+        .expect(201)
+        .expect((r) => expect(r.body).toMatchObject({ correct: false }));
       const start = await client.get(path).expect(200);
+      expect(start.body).toMatchObject({ challenge: { quest: id - 1 } });
       let frame = (start.body as { encounter: Frame }).encounter;
       expect(frame.mission?.total).toBe(3);
       const moves = winningMoves[id];
@@ -617,20 +632,28 @@ describe('rune-and-reason-be (e2e)', () => {
       })
       .expect(201);
     const day = new Date().toISOString().slice(0, 10);
-    await client.post('/course/watch').send({ kind: 'quest', day, quest: 0 }).expect(403);
+    const { owner } = await cursor(client);
+    await client
+      .post('/course/watch')
+      .send({ owner: randomUUID(), kind: 'remind', remind: true, offset: 60 })
+      .expect(409);
+    await client.post('/course/watch').send({ owner, kind: 'quest', day, quest: 0 }).expect(403);
     await (
       await writeFor(client)
     )('/course/quest/0', { moves: winningMoves[0], mark: 3 }).expect(201);
     const kept = await client
       .post('/course/watch')
-      .send({ kind: 'quest', day, quest: 0, gold: true })
+      .send({ owner, kind: 'quest', day, quest: 0, gold: true })
       .expect(201);
     expect(kept.body).toMatchObject({ rhythm: { count: 1, embers: 2 }, spent: 0 });
-    await client.post('/course/watch').send({ kind: 'quest', day: 'today', quest: 0 }).expect(400);
-    await client.post('/course/watch').send({ kind: 'quest', day, quest: 500 }).expect(400);
+    await client
+      .post('/course/watch')
+      .send({ owner, kind: 'quest', day: 'today', quest: 0 })
+      .expect(400);
+    await client.post('/course/watch').send({ owner, kind: 'quest', day, quest: 500 }).expect(400);
     const on = await client
       .post('/course/watch')
-      .send({ kind: 'remind', remind: true, offset: 60 })
+      .send({ owner, kind: 'remind', remind: true, offset: 60 })
       .expect(201);
     const stop = (on.body as { rhythm: { stop: string } }).rhythm.stop;
     const id = accountOf(await client.get('/course/me').expect(200)).id;
@@ -656,54 +679,118 @@ describe('rune-and-reason-be (e2e)', () => {
     const anonymous = await request(app.getHttpServer()).get('/course/guild-week').expect(200);
     expect(Object.keys(anonymous.body as object).sort()).toEqual(['goal', 'stars', 'start']);
   });
-  it('lists only opted-in players by chosen name on the board', async () => {
+  it('keeps the leaderboard and signup hidden while public rankings are paused', async () => {
+    const client = request(app.getHttpServer());
+    await client.get('/course/board').expect(404);
+    await client.post('/course/board/name').send({ name: 'Nova' }).expect(404);
+    expect((await client.get('/course/me')).body).not.toHaveProperty('leaderboard');
+  });
+  it('serves prompts for completed quests and grades missed principles during boss fights', async () => {
+    const guest = request(app.getHttpServer());
+    await guest.get('/course/explain/8').expect(404);
+    const free = await guest.get('/course/explain/0').expect(200);
+    expect(free.body).not.toHaveProperty('right');
     const client = request.agent(app.getHttpServer());
     await client
       .post('/course/auth/register')
       .send({
-        email: 'board-e2e@example.test',
-        name: 'Private Person',
+        email: 'principles-e2e@example.test',
+        name: 'Iris',
         password: 'example-password',
         answers: [],
       })
       .expect(201);
-    await request(app.getHttpServer())
-      .post('/course/board/name')
-      .send({ name: 'Nova' })
-      .expect(401);
-    await (
-      await writeFor(client)
-    )('/course/quest/0', { moves: winningMoves[0], mark: 3 }).expect(201);
-    let board = await client.get('/course/board').expect(200);
-    expect(board.body).toMatchObject({
-      period: 'week',
-      you: { name: null, points: 1, place: null },
-    });
-    for (const name of ['ab', '<script>', 'x'.repeat(21), 'http://a.b', ' ', 'a@b.cd'])
-      await client.post('/course/board/name').send({ name }).expect(400);
-    // Mixed alphabets are refused so look-alike names cannot impersonate a player.
-    await client.post('/course/board/name').send({ name: 'N\u043eva' }).expect(400);
-    // Full-width letters fold to plain letters before the name is stored.
-    await client.post('/course/board/name').send({ name: '\uff2eova Star' }).expect(201);
-    expect((await client.get('/course/board').expect(200)).body).toMatchObject({
-      you: { name: 'Nova Star' },
-    });
-    await client.post('/course/board/name').send({ name: '  Nova Star ' }).expect(201);
-    board = await client.get('/course/board?period=all').expect(200);
-    expect(board.body).toMatchObject({
-      period: 'all',
-      you: { name: 'Nova Star', points: 1, place: 1 },
-    });
-    const anonymous = await request(app.getHttpServer()).get('/course/board').expect(200);
-    expect(JSON.stringify(anonymous.body)).not.toMatch(/Private|board-e2e|@/);
-    expect((anonymous.body as { top: { name: string }[] }).top.map((r) => r.name)).toContain(
-      'Nova Star',
-    );
-    await client.post('/course/board/name').send({ name: null }).expect(201);
-    const after = await request(app.getHttpServer()).get('/course/board').expect(200);
-    expect((after.body as { top: { name: string }[] }).top.map((r) => r.name)).not.toContain(
-      'Nova Star',
-    );
+    await client.get('/course/explain/8').expect(403);
+    await client.get('/course/explain/0').expect(403);
+    const day = new Date().toISOString().slice(0, 10);
+    for (const id of [0, 1, 2, 6, 3, 4, 7]) {
+      const res = await (
+        await writeFor(client)
+      )('/course/quest/' + id, { moves: winningMoves[id], day, mark: 3 }).expect(201);
+      expect(res.body).toMatchObject({
+        explain: { quest: id },
+        account: { rhythm: { last: day } },
+      });
+    }
+    const { owner } = await cursor(client);
+    const question = await client.get('/course/explain/0').expect(200);
+    const choices = (question.body as { choices: string[] }).choices;
+    const choice = choices.findIndex((c) => !c.startsWith('The bell followed'));
+    await client.post('/course/explain/0').send({ owner, choice, day: '2001-01-01' }).expect(400);
+    await client.post('/course/explain/0').send({ owner: randomUUID(), choice, day }).expect(409);
+    const wrong = await client.post('/course/explain/0').send({ owner, choice, day }).expect(201);
+    expect(wrong.body).toMatchObject({ correct: false, weak: [0], ember: false });
+    const fight = await client.get('/course/quest/5').expect(200);
+    const challenge = (fight.body as { challenge: { quest: number; choices: string[] } }).challenge;
+    expect(challenge.quest).toBe(0);
+    expect([...challenge.choices].sort()).toEqual([...choices].sort());
+    expect(challenge.choices.every((text, index) => text !== choices[index])).toBe(true);
+    const counter = {
+      owner,
+      day,
+      boss: 5,
+      choice: challenge.choices.findIndex((c) => c.startsWith('The bell followed')),
+    };
+    const right = await client.post('/course/explain/0').send(counter).expect(201);
+    expect(right.body).toMatchObject({ guard: true, weak: [], explained: [0], ember: false });
+    await client.post('/course/explain/0').send(counter).expect(409);
+    expect((await client.get('/course/quest/5')).body).not.toHaveProperty('challenge');
+    expect(accountOf(await client.get('/course/me'))).toMatchObject({ weak: [], explained: [0] });
+  });
+  it('lists only opted-in players by chosen name on the board', async () => {
+    const previous = env.LEADERBOARD_ENABLED;
+    env.LEADERBOARD_ENABLED = 'true';
+    try {
+      const client = request.agent(app.getHttpServer());
+      await client
+        .post('/course/auth/register')
+        .send({
+          email: 'board-e2e@example.test',
+          name: 'Private Person',
+          password: 'example-password',
+          answers: [],
+        })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post('/course/board/name')
+        .send({ name: 'Nova' })
+        .expect(401);
+      await (
+        await writeFor(client)
+      )('/course/quest/0', { moves: winningMoves[0], mark: 3 }).expect(201);
+      let board = await client.get('/course/board').expect(200);
+      expect(board.body).toMatchObject({
+        period: 'week',
+        you: { name: null, points: 1, place: null },
+      });
+      for (const name of ['ab', '<script>', 'x'.repeat(21), 'http://a.b', ' ', 'a@b.cd'])
+        await client.post('/course/board/name').send({ name }).expect(400);
+      // Mixed alphabets are refused so look-alike names cannot impersonate a player.
+      await client.post('/course/board/name').send({ name: 'N\u043eva' }).expect(400);
+      // Full-width letters fold to plain letters before the name is stored.
+      await client.post('/course/board/name').send({ name: '\uff2eova Star' }).expect(201);
+      expect((await client.get('/course/board').expect(200)).body).toMatchObject({
+        you: { name: 'Nova Star' },
+      });
+      await client.post('/course/board/name').send({ name: '  Nova Star ' }).expect(201);
+      board = await client.get('/course/board?period=all').expect(200);
+      expect(board.body).toMatchObject({
+        period: 'all',
+        you: { name: 'Nova Star', points: 1, place: 1 },
+      });
+      const anonymous = await request(app.getHttpServer()).get('/course/board').expect(200);
+      expect(JSON.stringify(anonymous.body)).not.toMatch(/Private|board-e2e|@/);
+      expect((anonymous.body as { top: { name: string }[] }).top.map((r) => r.name)).toContain(
+        'Nova Star',
+      );
+      await client.post('/course/board/name').send({ name: null }).expect(201);
+      const after = await request(app.getHttpServer()).get('/course/board').expect(200);
+      expect((after.body as { top: { name: string }[] }).top.map((r) => r.name)).not.toContain(
+        'Nova Star',
+      );
+    } finally {
+      env.LEADERBOARD_ENABLED = previous;
+    }
   });
   it('binds familiar errands to the signed-in player and keeps the answer hidden', async () => {
     const register = async (email: string) => {

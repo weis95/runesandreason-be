@@ -26,6 +26,7 @@ import {
 } from './rhythm.js';
 import { snapshot, updateVoyage, voyageView, type RecordRow } from './voyage.js';
 import { nextTemplate } from './watch-email.js';
+import { explanationProgress } from './weak-spots.js';
 
 export const deathsSchema = z.record(
   z.string().regex(/^[0-7]$/),
@@ -227,6 +228,7 @@ export class CourseStore {
       flares: save.flares ?? [],
       marks: Object.fromEntries(rows.map((row) => [row.quest, row.mark])),
       rhythm: await this.rhythm(user.id),
+      ...(await explanationProgress(this.db, user.id)),
       voyage: user.paid ? voyageView(save, rows) : undefined,
     };
   }
@@ -239,9 +241,9 @@ export class CourseStore {
     return parsed.success ? parsed.data : rhythmSchema.parse({});
   }
   /** The player's local day must be within a day of the server's UTC date. */
-  private checkDay(day: string) {
+  checkDay(day: string) {
     const today = new Date().toISOString().slice(0, 10);
-    if (day < shift(today, -1) || day > shift(today, 1))
+    if (!z.iso.date().safeParse(day).success || day < shift(today, -1) || day > shift(today, 1))
       throw new BadRequestException('Check the date on this device and try again.');
   }
   /**
@@ -537,7 +539,7 @@ export class CourseStore {
     );
   }
   // Marks are personal bests reported by the client. They never affect access or the seal.
-  /** Raises a stored mark and returns how many tiers it rose. */
+  /** Returns true only on the first transition to gold or higher. */
   private async raiseMark(tx: Queries, learner: string, id: number, mark: number) {
     const row = await tx.get<{ before: number; after: number }>(
       `UPDATE progress p SET mark=GREATEST(p.mark,$3) FROM (SELECT mark AS before FROM progress
@@ -547,7 +549,7 @@ export class CourseStore {
       id,
       mark,
     );
-    return row ? row.after - row.before : 0;
+    return !!row && row.before < 3 && row.after >= 3;
   }
   private async award(tx: Queries, learner: string, points: number) {
     if (points > 0)
@@ -564,8 +566,10 @@ export class CourseStore {
     flare = false,
     revision?: number,
     mark = 1,
+    day?: string,
   ) {
     await this.allowed(user, id);
+    if (day) this.checkDay(day);
     return this.db.transaction(async (tx) => {
       const row = await tx.get<{ voyage: Save }>(
         'SELECT voyage FROM learners WHERE id=$1 FOR UPDATE',
@@ -582,16 +586,27 @@ export class CourseStore {
       ));
       await this.complete(tx, user.id, id, new Date().toISOString(), true);
       // A flare or a recalled boss crew rules out a flawless run.
-      const raised = await this.raiseMark(tx, user.id, id, flare ? Math.min(mark, 2) : mark);
+      const firstGold = await this.raiseMark(tx, user.id, id, flare ? Math.min(mark, 2) : mark);
       // Marks are reported by the player, so only a newly graded star scores on the board.
       if (fresh) await this.award(tx, user.id, 1);
       // Remember when gold was first earned; embers rekindle only from today's gold.
-      if (raised > 0 && !flare && mark >= 3)
+      if (firstGold)
         await tx.run(
           'UPDATE progress SET gold_at=COALESCE(gold_at, now()) WHERE learner=$1 AND quest=$2',
           user.id,
           id,
         );
+      // New clients save the watch with the clear. A late watch response must never
+      // overwrite an explanation submitted immediately after the victory screen opens.
+      if (day) {
+        const rhythm = enrol(await this.rhythm(user.id, tx), id, day);
+        const kept = keepWatch(rhythm, day, firstGold);
+        await tx.run(
+          'UPDATE learners SET rhythm=$2 WHERE id=$1',
+          user.id,
+          JSON.stringify(kept.rhythm),
+        );
+      }
       if (id >= 8)
         await tx.run(
           'UPDATE progress SET moves=$3,evidence=$4 WHERE learner=$1 AND quest=$2',

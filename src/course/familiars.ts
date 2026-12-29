@@ -170,7 +170,7 @@ export async function collectFamiliar(store: CourseStore, user: Learner, slot: n
     const option = errand.options[row.choice];
     const sound = errand.options.find((o) => !o.flaw)!;
     const hours = Number(row.hours);
-    let ember = false;
+    let bank: number | undefined;
     let points = 0;
     if (row.success) {
       if (hours >= 3) {
@@ -180,11 +180,11 @@ export async function collectFamiliar(store: CourseStore, user: Learner, slot: n
         );
         const r = rhythmSchema.safeParse(saved?.rhythm ?? {});
         if (r.success && r.data.embers < 2) {
-          ember = true;
+          bank = r.data.embers + 1;
           await tx.run(
             'UPDATE learners SET rhythm=$2 WHERE id=$1',
             user.id,
-            JSON.stringify({ ...r.data, embers: r.data.embers + 1 }),
+            JSON.stringify({ ...r.data, embers: bank }),
           );
         }
       }
@@ -211,7 +211,7 @@ export async function collectFamiliar(store: CourseStore, user: Learner, slot: n
         why: option.why,
         flaw: option.flaw ? flawNames[option.flaw] : undefined,
         sound: row.success ? undefined : sound.text,
-        rewards: { ember, points, trust: row.success },
+        rewards: { ember: bank !== undefined, bank, points, trust: row.success },
       },
       view: await familiars(store, user, tx),
     };
