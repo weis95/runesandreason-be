@@ -7,7 +7,8 @@ import { rhythmSchema } from './rhythm.js';
 
 const durations = [0.25, 3, 9] as const;
 /** Trust (successful errands) needed to wake each familiar. */
-const slotTrust = [0, 3, 8];
+// With six unique errands, leave three for the first full team outing.
+const slotTrust = [0, 1, 3];
 const names = ['Wick', 'Ash', 'Tallow'];
 
 interface Row {

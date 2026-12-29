@@ -34,7 +34,7 @@ it('hides the answer, keeps the timer on the server and rewards a sound instruct
     const offer = view.slots[0].offer!;
     expect(offer.id).toBe('flood-summary');
     expect(JSON.stringify(view)).not.toMatch(/flaw|result|why/);
-    expect(view.slots[1]).toMatchObject({ awake: false, wakesAt: 3 });
+    expect(view.slots[1]).toMatchObject({ awake: false, wakesAt: 1 });
     const sound = offer.options.findIndex((o) => o.startsWith('Summarize'));
     await expect(
       sendFamiliar(store, user, { slot: 1, errand: offer.id, choice: sound, hours: 3 }),
@@ -64,6 +64,33 @@ it('hides the answer, keeps the timer on the server and rewards a sound instruct
     expect(back.view.trust).toBe(1);
     expect((await store.rhythm(user.id)).embers).toBe(2);
     await expect(collectFamiliar(store, user, 0)).rejects.toThrow('not returned');
+  } finally {
+    await store.onModuleDestroy();
+  }
+});
+
+it('wakes all three familiars with enough different errands left to send them together', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('familiar-team@example.test', 'Fam', 'hash', 'salt');
+    for (const id of [0, 1, 2, 6, 3, 4]) await store.answer(user, id, winningMoves[id]);
+    for (const expected of [1, 2, 3]) {
+      const view = await familiars(store, user);
+      const awake = view.slots.filter((slot) => slot.awake);
+      expect(awake).toHaveLength(expected);
+      expect(new Set(awake.map((slot) => slot.offer!.id)).size).toBe(expected);
+      for (const slot of awake) {
+        const offer = slot.offer!;
+        const errand = errands.find((e) => e.id === offer.id)!;
+        const choice = offer.options.indexOf(errand.options.find((o) => !o.flaw)!.text);
+        await sendFamiliar(store, user, { slot: slot.slot, errand: offer.id, choice, hours: 0.25 });
+      }
+      await passTime(store, user.id);
+      for (const slot of awake) await collectFamiliar(store, user, slot.slot);
+    }
+    const finished = await familiars(store, user);
+    expect(finished.trust).toBe(errands.length);
+    expect(finished.slots.every((slot) => !slot.offer && !slot.running)).toBe(true);
   } finally {
     await store.onModuleDestroy();
   }
