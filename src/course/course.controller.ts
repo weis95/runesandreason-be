@@ -368,6 +368,7 @@ export class CourseController {
           last: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
           count: z.int().min(1).max(3650),
           best: z.int().min(1).max(3650),
+          embers: z.int().min(0).max(2).optional(),
         }),
         z.object({
           kind: z.literal('remind'),

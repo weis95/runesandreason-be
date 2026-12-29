@@ -327,12 +327,22 @@ export class CourseStore {
     return queued;
   }
   /** A guest's watch moves to a new account only when the account has none of its own. */
-  async adoptWatch(user: Learner, watch: { last: string; count: number; best: number }) {
+  async adoptWatch(
+    user: Learner,
+    watch: { last: string; count: number; best: number; embers?: number },
+  ) {
     this.checkDay(watch.last);
     return this.db.transaction(async (tx) => {
       const rhythm = await this.rhythm(user.id, tx, true);
       if (rhythm.last) return rhythm;
-      const next = { ...rhythm, ...watch, best: Math.max(watch.best, watch.count) };
+      // Copy only the watch fields, never the request envelope.
+      const next = {
+        ...rhythm,
+        last: watch.last,
+        count: watch.count,
+        best: Math.max(watch.best, watch.count),
+        embers: Math.min(Math.max(watch.embers ?? rhythm.embers, 0), 2),
+      };
       await tx.run('UPDATE learners SET rhythm=$2 WHERE id=$1', user.id, JSON.stringify(next));
       return next;
     });

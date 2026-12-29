@@ -40,6 +40,20 @@ it('adopts a guest watch only into an account without one', async () => {
     expect(await store.adoptWatch(user, { last: today(), count: 9, best: 9 })).toMatchObject({
       count: 4,
     });
+    // Only watch fields are stored, never the request envelope.
+    const raw = await store.db.get<{ keys: string[] }>(
+      'SELECT array(SELECT jsonb_object_keys(rhythm)) AS keys FROM learners WHERE id=$1',
+      user.id,
+    );
+    expect(raw?.keys.sort()).toEqual([
+      'best',
+      'count',
+      'embers',
+      'last',
+      'offset',
+      'remind',
+      'review',
+    ]);
   } finally {
     await store.onModuleDestroy();
   }
