@@ -677,15 +677,22 @@ describe('rune-and-reason-be (e2e)', () => {
     let board = await client.get('/course/board').expect(200);
     expect(board.body).toMatchObject({
       period: 'week',
-      you: { name: null, points: 3, place: null },
+      you: { name: null, points: 1, place: null },
     });
     for (const name of ['ab', '<script>', 'x'.repeat(21), 'http://a.b', ' ', 'a@b.cd'])
       await client.post('/course/board/name').send({ name }).expect(400);
+    // Mixed alphabets are refused so look-alike names cannot impersonate a player.
+    await client.post('/course/board/name').send({ name: 'N\u043eva' }).expect(400);
+    // Full-width letters fold to plain letters before the name is stored.
+    await client.post('/course/board/name').send({ name: '\uff2eova Star' }).expect(201);
+    expect((await client.get('/course/board').expect(200)).body).toMatchObject({
+      you: { name: 'Nova Star' },
+    });
     await client.post('/course/board/name').send({ name: '  Nova Star ' }).expect(201);
     board = await client.get('/course/board?period=all').expect(200);
     expect(board.body).toMatchObject({
       period: 'all',
-      you: { name: 'Nova Star', points: 3, place: 1 },
+      you: { name: 'Nova Star', points: 1, place: 1 },
     });
     const anonymous = await request(app.getHttpServer()).get('/course/board').expect(200);
     expect(JSON.stringify(anonymous.body)).not.toMatch(/Private|board-e2e|@/);

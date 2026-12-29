@@ -51,6 +51,13 @@ export interface Learner {
   seal: string | null;
   issued: string | null;
 }
+/** Midnight UTC on the Monday that starts the current board and guild week. */
+function weekStart(now = new Date()) {
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  return monday;
+}
+
 @Injectable()
 export class CourseStore {
   private retentionTimer?: NodeJS.Timeout;
@@ -254,8 +261,10 @@ export class CourseStore {
     this.checkDay(input.day);
     return this.db.transaction(async (tx) => {
       const rhythm = await this.rhythm(user.id, tx, true);
-      const star = await tx.get<{ mark: number }>(
-        'SELECT mark FROM progress WHERE learner=$1 AND quest=$2',
+      // gold_today: the mark reached gold within the last day, by the server's clock.
+      const star = await tx.get<{ mark: number; gold_today: boolean }>(
+        `SELECT mark, COALESCE(gold_at > now() - interval '1 day', false) AS gold_today
+        FROM progress WHERE learner=$1 AND quest=$2`,
         user.id,
         input.quest,
       );
@@ -264,8 +273,8 @@ export class CourseStore {
         input.kind === 'omen'
           ? schedule(rhythm, input.quest, input.day, !!input.correct)
           : enrol(rhythm, input.quest, input.day);
-      // Only a stored gold mark can rekindle an ember.
-      const kept = keepWatch(next, input.day, !!input.gold && star.mark >= 3);
+      // Only gold earned on this quest today can rekindle an ember, once a day.
+      const kept = keepWatch(next, input.day, input.kind === 'quest' && star.gold_today);
       next = kept.rhythm;
       await tx.run('UPDATE learners SET rhythm=$2 WHERE id=$1', user.id, JSON.stringify(next));
       return { rhythm: next, spent: kept.spent, earned: kept.earned };
@@ -296,42 +305,59 @@ export class CourseStore {
   }
   /** Queues today's reminder for players whose evening has started and whose watch is unkept. */
   async queueReminders(now = Date.now()) {
-    const due = await this.db.all<{ id: string; rhythm: unknown; template: number | null }>(
-      `SELECT l.id,l.rhythm,
-        (SELECT template FROM watch_reminders w WHERE w.learner=l.id ORDER BY day DESC LIMIT 1) AS template
-      FROM learners l WHERE (l.rhythm->>'remind')::boolean IS TRUE`,
-    );
-    let queued = 0;
-    for (const row of due) {
-      const parsed = rhythmSchema.safeParse(row.rhythm);
-      if (!parsed.success || !parsed.data.last || !parsed.data.stop) continue;
-      const r = parsed.data;
-      const local = new Date(now + r.offset * 60000);
-      const today = local.toISOString().slice(0, 10);
-      // Remind between 18:00 and 21:59 local time, only for a live watch not yet kept today.
-      if (local.getUTCHours() < 18 || local.getUTCHours() > 21) continue;
-      if (r.last === today || liveCount(r, today) === 0) continue;
-      const template = nextTemplate(
-        row.template ?? undefined,
-        Number(today.replaceAll('-', '')) + r.count,
+    return this.db.transaction(async (tx) => {
+      // One server queues at a time; the others skip this round.
+      const lock = await tx.get<{ ok: boolean }>(
+        "SELECT pg_try_advisory_xact_lock(hashtext('watch-reminders')) AS ok",
       );
-      queued += (
-        await this.db.all(
-          'INSERT INTO watch_reminders(learner,day,template) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING day',
-          row.id,
-          today,
-          template,
+      if (!lock?.ok) return 0;
+      // The database narrows to opted-in players in their 18:00-21:59 evening with no reminder today.
+      const due = await tx.all<{ id: string; rhythm: unknown; template: number | null }>(
+        `SELECT l.id,l.rhythm,last.template FROM learners l
+        CROSS JOIN LATERAL (SELECT (to_timestamp($1::double precision / 1000) AT TIME ZONE 'UTC')
+          + make_interval(mins => COALESCE((l.rhythm->>'offset')::int, 0)) AS t) local
+        LEFT JOIN LATERAL (SELECT template FROM watch_reminders w WHERE w.learner=l.id
+          ORDER BY day DESC LIMIT 1) last ON true
+        WHERE (l.rhythm->>'remind')::boolean IS TRUE
+          AND extract(hour FROM local.t) BETWEEN 18 AND 21
+          AND NOT EXISTS (SELECT 1 FROM watch_reminders w WHERE w.learner=l.id
+            AND w.day=to_char(local.t, 'YYYY-MM-DD'))`,
+        now,
+      );
+      const rows: [string, string, number][] = [];
+      for (const row of due) {
+        const parsed = rhythmSchema.safeParse(row.rhythm);
+        if (!parsed.success || !parsed.data.last || !parsed.data.stop) continue;
+        const r = parsed.data;
+        const today = new Date(now + r.offset * 60000).toISOString().slice(0, 10);
+        // Only a live watch not yet kept today.
+        if (r.last === today || liveCount(r, today) === 0) continue;
+        const seed = Number(today.replaceAll('-', '')) + r.count;
+        rows.push([row.id, today, nextTemplate(row.template ?? undefined, seed)]);
+      }
+      if (!rows.length) return 0;
+      // One statement for the whole batch.
+      return (
+        await tx.all(
+          `INSERT INTO watch_reminders(learner,day,template)
+          SELECT * FROM unnest($1::text[], $2::text[], $3::smallint[])
+          ON CONFLICT DO NOTHING RETURNING day`,
+          rows.map((r) => r[0]),
+          rows.map((r) => r[1]),
+          rows.map((r) => r[2]),
         )
       ).length;
-    }
-    return queued;
+    });
   }
   /** A guest's watch moves to a new account only when the account has none of its own. */
   async adoptWatch(
     user: Learner,
     watch: { last: string; count: number; best: number; embers?: number },
   ) {
-    this.checkDay(watch.last);
+    const today = new Date().toISOString().slice(0, 10);
+    // A live watch can be up to three days old: two embers cover the gap, plus time zones.
+    if (watch.last < shift(today, -3) || watch.last > shift(today, 1))
+      throw new BadRequestException('That watch has already gone out.');
     return this.db.transaction(async (tx) => {
       const rhythm = await this.rhythm(user.id, tx, true);
       if (rhythm.last) return rhythm;
@@ -350,6 +376,7 @@ export class CourseStore {
   async setBoardName(user: Learner, name: string | null) {
     try {
       await this.db.run('UPDATE learners SET board_name=$2 WHERE id=$1', user.id, name);
+      this.clearBoard();
     } catch (e) {
       if ((e as { code?: string }).code === '23505')
         throw new ConflictException('That name is taken. Try another.');
@@ -358,10 +385,29 @@ export class CourseStore {
     return name;
   }
   /** The weekly top 50 of opted-in players, plus the viewer's own place. */
+  private boardCache = new Map<
+    string,
+    { at: number; value: Awaited<ReturnType<CourseStore['readBoard']>> }
+  >();
+  /** The top 50 change slowly, so serve them from a 30-second cache; the player's own row stays live. */
   async board(learner?: string, period: 'week' | 'all' = 'week') {
-    const now = new Date();
-    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const cached = this.boardCache.get(period);
+    const top = cached && Date.now() - cached.at < 30000 ? cached.value.top : undefined;
+    if (top && !learner) return { ...cached!.value, you: undefined };
+    const value = await this.readBoard(learner, period);
+    if (!top)
+      this.boardCache.set(period, {
+        at: Date.now(),
+        value: { ...value, you: undefined, top: value.top.map((r) => ({ ...r, you: false })) },
+      });
+    return value;
+  }
+  /** Forget cached boards after a name change so the player sees it at once. */
+  private clearBoard() {
+    this.boardCache.clear();
+  }
+  private async readBoard(learner?: string, period: 'week' | 'all' = 'week') {
+    const monday = weekStart();
     const since = period === 'all' ? new Date(0) : monday;
     const rows = await this.db.all<{
       learner: string;
@@ -409,9 +455,7 @@ export class CourseStore {
   }
   /** Stars lit by every player since Monday, against a goal that grows with last week. */
   async guildWeek(learner?: string) {
-    const now = new Date();
-    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const monday = weekStart();
     const start = monday.toISOString();
     const before = new Date(monday.getTime() - 7 * 86400000).toISOString();
     const row = await this.db.get<{ week: string; last: string; mine: string }>(
@@ -539,8 +583,15 @@ export class CourseStore {
       await this.complete(tx, user.id, id, new Date().toISOString(), true);
       // A flare or a recalled boss crew rules out a flawless run.
       const raised = await this.raiseMark(tx, user.id, id, flare ? Math.min(mark, 2) : mark);
-      // Weekly board: one point for a new star and one per mark tier gained.
-      await this.award(tx, user.id, (fresh ? 1 : 0) + raised);
+      // Marks are reported by the player, so only a newly graded star scores on the board.
+      if (fresh) await this.award(tx, user.id, 1);
+      // Remember when gold was first earned; embers rekindle only from today's gold.
+      if (raised > 0 && !flare && mark >= 3)
+        await tx.run(
+          'UPDATE progress SET gold_at=COALESCE(gold_at, now()) WHERE learner=$1 AND quest=$2',
+          user.id,
+          id,
+        );
       if (id >= 8)
         await tx.run(
           'UPDATE progress SET moves=$3,evidence=$4 WHERE learner=$1 AND quest=$2',

@@ -92,6 +92,34 @@ it('returns a flawed instruction as a failure with the sound version and lets th
   }
 });
 
+it('pays overnight points once even when two familiars are collected at the same moment', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('familiar-race@example.test', 'Fam', 'hash', 'salt');
+    await store.answer(user, 0, winningMoves[0]);
+    await store.answer(user, 1, winningMoves[1]);
+    // Two finished overnight errands in two slots, then collected in parallel.
+    for (const [slot, errand] of [
+      [0, 'flood-summary'],
+      [1, 'witness-labels'],
+    ] as const)
+      await store.db.run(
+        `INSERT INTO familiar_errands(learner,slot,errand,choice,shown,hours,ends_at,success)
+        VALUES($1,$2,$3,0,'{0,1,2}',9,now() - interval '1 second',true)`,
+        user.id,
+        slot,
+        errand,
+      );
+    const results = await Promise.all([
+      collectFamiliar(store, user, 0),
+      collectFamiliar(store, user, 1),
+    ]);
+    expect(results.map((r) => r.report.rewards.points).sort()).toEqual([0, 2]);
+  } finally {
+    await store.onModuleDestroy();
+  }
+});
+
 it('caps leaderboard points from overnight errands at one a day', async () => {
   const store = await testStore();
   try {

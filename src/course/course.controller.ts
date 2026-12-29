@@ -428,7 +428,20 @@ export class CourseController {
       throw new BadRequestException(
         'Use 3 to 20 letters, numbers, spaces, dots, dashes or apostrophes.',
       );
-    return { name: await this.store.setBoardName(user, data.data.name) };
+    // NFKC folds look-alike forms (full-width letters, ligatures) before the case-insensitive unique index.
+    const name = data.data.name?.normalize('NFKC') ?? null;
+    if (name && !/^[\p{L}\p{N}][\p{L}\p{N} ._'-]{1,18}[\p{L}\p{N}]$/u.test(name))
+      throw new BadRequestException(
+        'Use 3 to 20 letters, numbers, spaces, dots, dashes or apostrophes.',
+      );
+    // One script per name, so a Cyrillic look-alike cannot pose as a Latin name.
+    if (
+      name &&
+      /\p{Script=Latin}/u.test(name) &&
+      /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(name)
+    )
+      throw new BadRequestException('Use letters from one alphabet.');
+    return { name: await this.store.setBoardName(user, name) };
   }
   @Header('Cache-Control', 'private, no-store') @Get('familiars') async familiarView(
     @Headers('cookie') cookie: string,

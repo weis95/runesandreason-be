@@ -19,6 +19,8 @@ export const rhythmSchema = z.object({
     .string()
     .regex(/^[a-f0-9]{32}$/)
     .optional(),
+  // The last day a gold mark rekindled an ember. At most one rekindle a day.
+  kindled: day.optional(),
 });
 export type Rhythm = z.infer<typeof rhythmSchema>;
 
@@ -61,8 +63,9 @@ export function keepWatch(r: Rhythm, today: string, gold = false) {
   if (!r.last || r.last < today) out.last = today;
   // Gold marks rekindle a spent ember.
   let earned = false;
-  if (gold && out.embers < maxEmbers) {
+  if (gold && out.embers < maxEmbers && r.kindled !== today) {
     out.embers += 1;
+    out.kindled = today;
     earned = true;
   }
   out.best = Math.max(out.best, out.count);

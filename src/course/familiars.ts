@@ -157,6 +157,8 @@ export async function sendFamiliar(
 
 export async function collectFamiliar(store: CourseStore, user: Learner, slot: number) {
   return store.db.transaction(async (tx) => {
+    // Serialize collections per player so the daily overnight cap holds across parallel requests.
+    await tx.get('SELECT id FROM learners WHERE id=$1 FOR UPDATE', user.id);
     const row = await tx.get<Row>(
       `UPDATE familiar_errands SET collected_at=now()
       WHERE learner=$1 AND slot=$2 AND collected_at IS NULL AND ends_at<=now() RETURNING *`,
