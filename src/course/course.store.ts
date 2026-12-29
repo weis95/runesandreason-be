@@ -15,7 +15,17 @@ import { Database, type Queries } from '../database/database.js';
 import type { Save } from './crossing.js';
 import { evidenceFor, rememberDecision } from './missions.js';
 import { correctMoves, freeIds, gateways, guestMarkers, prerequisites } from './quests.js';
+import {
+  enrol,
+  keepWatch,
+  liveCount,
+  rhythmSchema,
+  schedule,
+  shift,
+  type Rhythm,
+} from './rhythm.js';
 import { snapshot, updateVoyage, voyageView, type RecordRow } from './voyage.js';
+import { nextTemplate } from './watch-email.js';
 
 export const deathsSchema = z.record(
   z.string().regex(/^[0-7]$/),
@@ -209,7 +219,146 @@ export class CourseStore {
       revision: save.revision ?? 0,
       flares: save.flares ?? [],
       marks: Object.fromEntries(rows.map((row) => [row.quest, row.mark])),
+      rhythm: await this.rhythm(user.id),
       voyage: user.paid ? voyageView(save, rows) : undefined,
+    };
+  }
+  async rhythm(learner: string, tx: Queries = this.db, lock = false): Promise<Rhythm> {
+    const row = await tx.get<{ rhythm: unknown }>(
+      'SELECT rhythm FROM learners WHERE id=$1' + (lock ? ' FOR UPDATE' : ''),
+      learner,
+    );
+    const parsed = rhythmSchema.safeParse(row?.rhythm ?? {});
+    return parsed.success ? parsed.data : rhythmSchema.parse({});
+  }
+  /** The player's local day must be within a day of the server's UTC date. */
+  private checkDay(day: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (day < shift(today, -1) || day > shift(today, 1))
+      throw new BadRequestException('Check the date on this device and try again.');
+  }
+  /**
+   * Keeps the daily watch after a finished quest or a daily omen.
+   * Both must refer to a quest the server already recorded as complete.
+   */
+  async keep(
+    user: Learner,
+    input: {
+      kind: 'quest' | 'omen';
+      day: string;
+      quest: number;
+      correct?: boolean;
+      gold?: boolean;
+    },
+  ) {
+    this.checkDay(input.day);
+    return this.db.transaction(async (tx) => {
+      const rhythm = await this.rhythm(user.id, tx, true);
+      const star = await tx.get<{ mark: number }>(
+        'SELECT mark FROM progress WHERE learner=$1 AND quest=$2',
+        user.id,
+        input.quest,
+      );
+      if (!star) throw new ForbiddenException('Finish this quest first.');
+      let next =
+        input.kind === 'omen'
+          ? schedule(rhythm, input.quest, input.day, !!input.correct)
+          : enrol(rhythm, input.quest, input.day);
+      // Only a stored gold mark can rekindle an ember.
+      const kept = keepWatch(next, input.day, !!input.gold && star.mark >= 3);
+      next = kept.rhythm;
+      await tx.run('UPDATE learners SET rhythm=$2 WHERE id=$1', user.id, JSON.stringify(next));
+      return { rhythm: next, spent: kept.spent, earned: kept.earned };
+    });
+  }
+  async remind(user: Learner, remind: boolean, offset: number) {
+    return this.db.transaction(async (tx) => {
+      const current = await this.rhythm(user.id, tx, true);
+      const rhythm = {
+        ...current,
+        remind,
+        offset,
+        stop: current.stop ?? randomBytes(16).toString('hex'),
+      };
+      await tx.run('UPDATE learners SET rhythm=$2 WHERE id=$1', user.id, JSON.stringify(rhythm));
+      return rhythm;
+    });
+  }
+  /** One-click stop from a reminder email. Unknown or used links do nothing. */
+  async stopReminders(learner: string, token: string) {
+    if (!/^[a-f0-9]{32}$/.test(token)) return;
+    await this.db.run(
+      `UPDATE learners SET rhythm=jsonb_set(rhythm,'{remind}','false'::jsonb)
+      WHERE id=$1 AND rhythm->>'stop'=$2`,
+      learner,
+      token,
+    );
+  }
+  /** Queues today's reminder for players whose evening has started and whose watch is unkept. */
+  async queueReminders(now = Date.now()) {
+    const due = await this.db.all<{ id: string; rhythm: unknown; template: number | null }>(
+      `SELECT l.id,l.rhythm,
+        (SELECT template FROM watch_reminders w WHERE w.learner=l.id ORDER BY day DESC LIMIT 1) AS template
+      FROM learners l WHERE (l.rhythm->>'remind')::boolean IS TRUE`,
+    );
+    let queued = 0;
+    for (const row of due) {
+      const parsed = rhythmSchema.safeParse(row.rhythm);
+      if (!parsed.success || !parsed.data.last || !parsed.data.stop) continue;
+      const r = parsed.data;
+      const local = new Date(now + r.offset * 60000);
+      const today = local.toISOString().slice(0, 10);
+      // Remind between 18:00 and 21:59 local time, only for a live watch not yet kept today.
+      if (local.getUTCHours() < 18 || local.getUTCHours() > 21) continue;
+      if (r.last === today || liveCount(r, today) === 0) continue;
+      const template = nextTemplate(
+        row.template ?? undefined,
+        Number(today.replaceAll('-', '')) + r.count,
+      );
+      queued += (
+        await this.db.all(
+          'INSERT INTO watch_reminders(learner,day,template) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING day',
+          row.id,
+          today,
+          template,
+        )
+      ).length;
+    }
+    return queued;
+  }
+  /** A guest's watch moves to a new account only when the account has none of its own. */
+  async adoptWatch(user: Learner, watch: { last: string; count: number; best: number }) {
+    this.checkDay(watch.last);
+    return this.db.transaction(async (tx) => {
+      const rhythm = await this.rhythm(user.id, tx, true);
+      if (rhythm.last) return rhythm;
+      const next = { ...rhythm, ...watch, best: Math.max(watch.best, watch.count) };
+      await tx.run('UPDATE learners SET rhythm=$2 WHERE id=$1', user.id, JSON.stringify(next));
+      return next;
+    });
+  }
+  /** Stars lit by every player since Monday, against a goal that grows with last week. */
+  async guildWeek(learner?: string) {
+    const now = new Date();
+    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const start = monday.toISOString();
+    const before = new Date(monday.getTime() - 7 * 86400000).toISOString();
+    const row = await this.db.get<{ week: string; last: string; mine: string }>(
+      `SELECT COUNT(*) FILTER (WHERE completed_at>=$1) AS week,
+        COUNT(*) FILTER (WHERE completed_at>=$2 AND completed_at<$1) AS last,
+        COUNT(*) FILTER (WHERE completed_at>=$1 AND learner=$3) AS mine
+      FROM progress WHERE completed_at>=$2`,
+      start,
+      before,
+      learner ?? '',
+    );
+    const last = Number(row?.last ?? 0);
+    return {
+      start: start.slice(0, 10),
+      stars: Number(row?.week ?? 0),
+      goal: Math.max(50, Math.ceil((last * 1.1) / 10) * 10),
+      mine: learner ? Number(row?.mine ?? 0) : undefined,
     };
   }
   private checkRevision(save: Save, revision: number) {

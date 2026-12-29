@@ -7,10 +7,12 @@ import {
   Get,
   Header,
   Headers,
+  HttpCode,
   HttpException,
   NotFoundException,
   Param,
   Post,
+  Query,
   Req,
   Res,
   ServiceUnavailableException,
@@ -349,6 +351,58 @@ export class CourseController {
     return { url: session.url };
   }
   @Header('Cache-Control', 'private, no-store')
+  @Post('watch')
+  async watch(@Headers('cookie') cookie: string, @Body() input: unknown) {
+    const user = await this.store.require(sessionToken(cookie));
+    const data = z
+      .discriminatedUnion('kind', [
+        z.object({
+          kind: z.enum(['quest', 'omen']),
+          day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          quest: z.int().min(0).max(103),
+          correct: z.boolean().optional(),
+          gold: z.boolean().optional(),
+        }),
+        z.object({
+          kind: z.literal('adopt'),
+          last: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          count: z.int().min(1).max(3650),
+          best: z.int().min(1).max(3650),
+        }),
+        z.object({
+          kind: z.literal('remind'),
+          remind: z.boolean(),
+          offset: z.int().min(-840).max(840),
+        }),
+      ])
+      .safeParse(input);
+    if (!data.success) throw new BadRequestException();
+    const d = data.data;
+    if (d.kind === 'remind') return { rhythm: await this.store.remind(user, d.remind, d.offset) };
+    if (d.kind === 'adopt') return { rhythm: await this.store.adoptWatch(user, d) };
+    return this.store.keep(user, d);
+  }
+  // Mail clients may POST (RFC 8058 one-click) or a person may open the link.
+  @Post('reminders/stop') @HttpCode(200) async stopPost(
+    @Query('learner') learner = '',
+    @Query('token') token = '',
+  ) {
+    await this.store.stopReminders(learner, token);
+    return { stopped: true };
+  }
+  @Get('reminders/stop') @Header('Content-Type', 'text/html; charset=utf-8') async stopGet(
+    @Query('learner') learner = '',
+    @Query('token') token = '',
+  ) {
+    await this.store.stopReminders(learner, token);
+    return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reminders stopped · Rune &amp; Reason</title><body style="margin:0;background:#101315;color:#d8dbd5;font:16px/1.6 Arial,sans-serif"><main style="max-width:480px;margin:12vh auto;padding:24px"><p style="color:#e3be80;letter-spacing:2px;font-size:11px">RUNE &amp; REASON</p><h1 style="font:normal 30px Georgia,serif;color:#fff4df">Watch reminders stopped</h1><p>You won’t get any more watch reminders. You can turn them back on in the Quest journal.</p><p><a style="color:#e4c792" href="/">Return to the Atlas</a></p></main></body></html>`;
+  }
+  @Header('Cache-Control', 'no-store') @Get('guild-week') async guildWeek(
+    @Headers('cookie') cookie: string,
+  ) {
+    const user = await this.store.learner(sessionToken(cookie));
+    return this.store.guildWeek(user?.id);
+  }
   @Post('voyage')
   async voyage(@Headers('cookie') cookie: string, @Body() input: unknown) {
     const user = await this.store.require(sessionToken(cookie));

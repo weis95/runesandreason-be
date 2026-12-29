@@ -49,6 +49,11 @@ recording can be replayed to add evidence.
 The client reports the mark, so it is a personal best and never affects access or
 the seal. A replay can raise a mark but never lower it.
 
+`005_rhythm.sql` stores each player's daily watch, banked embers, spaced review
+schedule and opt-in reminder setting. Reminders are sent at most once a day in
+the player's evening, only while a watch is lit and not yet kept, and each email
+has a one-click stop link (RFC 8058) backed by a random per-player token.
+
 Send the account ID as `owner` and the current `revision` with signed-in quest
 answers and voyage orders. Use the revision in the response for the next order.
 A 409 requires refreshing the account and reopening the scene. Clients should

@@ -31,6 +31,8 @@ type Letter = {
   note: string;
   art?: 'atlas' | 'seal';
   invoice?: { rows: [string, string][]; filename: string };
+  /** Optional mail that the player can stop with one click. */
+  unsubscribe?: string;
 };
 
 function escape(value: string) {
@@ -94,6 +96,7 @@ ${art === 'atlas' ? `<tr><td style="border-bottom:1px solid #715a3a"><img src="c
 </td></tr>
 <tr><td align="left" style="padding:17px 6%;border-top:1px solid #373c3b;font:13px/20px ${sans};color:#b9c1bd;overflow-wrap:anywhere">
   Need help? <a href="mailto:${support}" style="color:#e4c792;text-decoration:underline">${support}</a>
+  ${letter.unsubscribe ? `<br>You asked for watch reminders. <a href="${escape(letter.unsubscribe)}" style="color:#e4c792;text-decoration:underline">Stop these emails</a>` : ''}
 </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
@@ -116,7 +119,16 @@ export function playerEmail(letter: Letter) {
       action + '\n' + url,
       note,
       'Rune & Reason\n' + support,
+      ...(letter.unsubscribe ? ['Stop these emails: ' + letter.unsubscribe] : []),
     ].join('\n\n'),
+    ...(letter.unsubscribe
+      ? {
+          headers: {
+            'List-Unsubscribe': '<' + letter.unsubscribe + '>',
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
+        }
+      : {}),
     html: render(letter),
     attachments: [
       rune,

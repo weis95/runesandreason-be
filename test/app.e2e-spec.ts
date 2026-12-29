@@ -605,6 +605,57 @@ describe('rune-and-reason-be (e2e)', () => {
     await client.post('/course/analytics/campaign').send({}).expect(404);
   });
 
+  it('keeps the watch, schedules reviews and stops reminders with one click', async () => {
+    const client = request.agent(app.getHttpServer());
+    await client
+      .post('/course/auth/register')
+      .send({
+        email: 'watch-e2e@example.test',
+        name: 'Watch',
+        password: 'example-password',
+        answers: [],
+      })
+      .expect(201);
+    const day = new Date().toISOString().slice(0, 10);
+    await client.post('/course/watch').send({ kind: 'quest', day, quest: 0 }).expect(403);
+    await (
+      await writeFor(client)
+    )('/course/quest/0', { moves: winningMoves[0], mark: 3 }).expect(201);
+    const kept = await client
+      .post('/course/watch')
+      .send({ kind: 'quest', day, quest: 0, gold: true })
+      .expect(201);
+    expect(kept.body).toMatchObject({ rhythm: { count: 1, embers: 2 }, spent: 0 });
+    await client.post('/course/watch').send({ kind: 'quest', day: 'today', quest: 0 }).expect(400);
+    await client.post('/course/watch').send({ kind: 'quest', day, quest: 500 }).expect(400);
+    const on = await client
+      .post('/course/watch')
+      .send({ kind: 'remind', remind: true, offset: 60 })
+      .expect(201);
+    const stop = (on.body as { rhythm: { stop: string } }).rhythm.stop;
+    const id = accountOf(await client.get('/course/me').expect(200)).id;
+    expect(accountOf(await client.get('/course/me')).rhythm).toMatchObject({
+      remind: true,
+      offset: 60,
+    });
+    const page = await request(app.getHttpServer())
+      .get('/course/reminders/stop')
+      .query({ learner: id, token: 'a'.repeat(32) })
+      .expect(200);
+    expect(page.text).toContain('Watch reminders stopped');
+    expect(accountOf(await client.get('/course/me')).rhythm.remind).toBe(true);
+    await request(app.getHttpServer())
+      .post('/course/reminders/stop')
+      .query({ learner: id, token: stop })
+      .send('List-Unsubscribe=One-Click')
+      .expect(200);
+    expect(accountOf(await client.get('/course/me')).rhythm.remind).toBe(false);
+    const week = await client.get('/course/guild-week').expect(200);
+    expect(week.body).toMatchObject({ goal: 50, mine: 1 });
+    expect((week.body as { stars: number }).stars).toBeGreaterThanOrEqual(1);
+    const anonymous = await request(app.getHttpServer()).get('/course/guild-week').expect(200);
+    expect(Object.keys(anonymous.body as object).sort()).toEqual(['goal', 'stars', 'start']);
+  });
   it('GET /health', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
     expect(res.body).toMatchObject({ status: 'ok', service: 'rune-and-reason-be' });
