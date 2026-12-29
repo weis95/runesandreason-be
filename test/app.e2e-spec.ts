@@ -254,7 +254,7 @@ describe('rune-and-reason-be (e2e)', () => {
     const submit = async (q: number, moves = winningMoves[q]) => {
       const response = await client
         .post('/course/quest/' + q)
-        .send({ moves, owner: fresh.id, revision, flare: q === 14 })
+        .send({ moves, owner: fresh.id, revision, flare: q === 14, mark: 3 })
         .expect(201);
       expect(response.body).toMatchObject({ correct: true });
       revision = accountOf(response).revision;
@@ -307,6 +307,7 @@ describe('rune-and-reason-be (e2e)', () => {
     expect(replay.voyage?.records[26][0].choice).toContain('Fivefold');
     expect(replay.seal).toBe(account.seal);
     expect(replay.flares).toEqual([14]);
+    expect(replay).toMatchObject({ marks: { 0: 3, 14: 2 } });
     expect(replay.voyage?.records[14][0].technical).toContain('self-supervised training');
     const changed = await client
       .post('/course/quest/28/play')
@@ -732,7 +733,21 @@ describe('rune-and-reason-be (e2e)', () => {
       await request(app.getHttpServer())
         .get('/course/certificate/' + seal)
         .expect(200)
-        .expect((r) => expect(r.body).toMatchObject({ seal, name: profile.name }));
+        .expect((r) => {
+          expect(r.body).toMatchObject({
+            seal,
+            name: profile.name,
+            quests: [0, 1, 2, 3, 4, 5, 6, 7],
+            mastered: null,
+          });
+          expect(Object.keys(r.body as object).sort()).toEqual([
+            'issued',
+            'mastered',
+            'name',
+            'quests',
+            'seal',
+          ]);
+        });
       const second = request.agent(app.getHttpServer());
       await second
         .post('/course/auth/login')

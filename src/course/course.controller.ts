@@ -45,6 +45,7 @@ const credentials = z.object({
   deaths: deathsSchema.default({}),
   ash: z.boolean().default(false),
   flares: z.array(z.int().min(0).max(7)).max(8).default([]),
+  marks: z.record(z.string().regex(/^[0-7]$/), z.int().min(1).max(4)).default({}),
   completionDates: z
     .array(
       z.iso
@@ -62,6 +63,7 @@ const movesSchema = (id: number) =>
     owner: z.uuid().optional(),
     revision: z.int().nonnegative().optional(),
     flare: z.boolean().default(false),
+    mark: z.int().min(1).max(4).default(1),
   });
 function requireSamePlayer(id?: string, owner?: string) {
   if (id !== owner)
@@ -253,7 +255,15 @@ export class CourseController {
       user = await this.store.create(email, name, hash.toString('hex'), salt);
     } else if (!user || !timingSafeEqual(hash, Buffer.from(user.hash, 'hex')))
       throw new UnauthorizedException('Check your email and password.');
-    await this.store.merge(user, answers, completionDates, deaths, data.data.flares, data.data.ash);
+    await this.store.merge(
+      user,
+      answers,
+      completionDates,
+      deaths,
+      data.data.flares,
+      data.data.ash,
+      data.data.marks,
+    );
     if (mode === 'login') {
       await this.store.db.run(
         'INSERT INTO login_events(learner,occurred_at) VALUES($1,$2)',
@@ -421,7 +431,14 @@ export class CourseController {
     if (user && data.data.revision === undefined)
       throw new BadRequestException('Reopen the quest before saving.');
     const correct = user
-      ? await this.store.answer(user, id, data.data.moves, data.data.flare, data.data.revision)
+      ? await this.store.answer(
+          user,
+          id,
+          data.data.moves,
+          data.data.flare,
+          data.data.revision,
+          data.data.mark,
+        )
       : correctMoves(id, data.data.moves);
     return {
       correct,
@@ -432,11 +449,24 @@ export class CourseController {
     };
   }
   @Get('certificate/:seal') async certificate(@Param('seal') seal: string) {
-    const row = await this.store.db.get(
-      'SELECT name,issued,seal FROM learners WHERE seal=$1',
+    const row = await this.store.db.get<{ id: string; name: string; issued: string; seal: string }>(
+      'SELECT id,name,issued,seal FROM learners WHERE seal=$1',
       seal,
     );
     if (!row) throw new NotFoundException('Certificate unavailable.');
-    return row;
+    // Only server-graded stars appear. Marks are reported by the client, so they stay off the record.
+    const stars = await this.store.db.all<{ quest: number; completed_at: string | null }>(
+      'SELECT quest,completed_at FROM progress WHERE learner=$1 ORDER BY quest',
+      row.id,
+    );
+    const dates = stars.map((star) => star.completed_at);
+    return {
+      name: row.name,
+      issued: row.issued,
+      seal: row.seal,
+      quests: stars.map((star) => star.quest),
+      mastered:
+        stars.length >= 104 && dates.every(Boolean) ? dates.sort().at(-1)!.slice(0, 10) : null,
+    };
   }
 }

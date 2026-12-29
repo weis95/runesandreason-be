@@ -252,3 +252,46 @@ it('archives legacy moves once and reads snapshots without grading them again', 
     await store.db.close();
   }
 });
+
+it('keeps the best mark across replays and rules out flawless runs with a flare', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('marks@example.test', 'Marks', 'hash', 'salt');
+    const play = async (mark?: number, flare = false) => {
+      expect(await store.answer(user, 0, winningMoves[0], flare, undefined, mark)).toBe(true);
+      return (await store.view(user)).marks;
+    };
+    expect(await play()).toEqual({ 0: 1 });
+    expect(await play(4, true)).toEqual({ 0: 2 });
+    expect(await play(3)).toEqual({ 0: 3 });
+    expect(await play(1, true)).toEqual({ 0: 3 });
+    expect(await store.answer(user, 0, [], false, undefined, 4)).toBe(false);
+    expect((await store.view(user)).marks).toEqual({ 0: 3 });
+  } finally {
+    await store.db.close();
+  }
+});
+
+it('raises marks from a guest save without awarding quests the guest never finished', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('guest-marks@example.test', 'Guest', 'hash', 'salt');
+    await store.answer(user, 0, winningMoves[0], false, undefined, 2);
+    await store.merge(user, [guestMarkers[0], guestMarkers[1]], [], {}, [], false, {
+      0: 4,
+      1: 3,
+      5: 4,
+    });
+    expect((await store.view(user)).marks).toEqual({ 0: 4, 1: 3 });
+    await store.merge(user, [guestMarkers[0]]);
+    expect((await store.view(user)).marks).toEqual({ 0: 4, 1: 3 });
+    const flared = await store.create('flared-marks@example.test', 'Flared', 'hash', 'salt');
+    await store.merge(flared, [guestMarkers[0], guestMarkers[1]], [], {}, [1], false, {
+      0: 4,
+      1: 4,
+    });
+    expect((await store.view(flared)).marks).toEqual({ 0: 4, 1: 2 });
+  } finally {
+    await store.db.close();
+  }
+});

@@ -182,8 +182,8 @@ export class CourseStore {
     const save =
       (await this.db.get<{ voyage: Save }>('SELECT voyage FROM learners WHERE id=$1', user.id))
         ?.voyage ?? {};
-    const rows = await this.db.all<RecordRow & { completed_at: string | null }>(
-      'SELECT quest,completed_at,evidence FROM progress WHERE learner=$1 ORDER BY quest',
+    const rows = await this.db.all<RecordRow & { completed_at: string | null; mark: number }>(
+      'SELECT quest,completed_at,evidence,mark FROM progress WHERE learner=$1 ORDER BY quest',
       user.id,
     );
     const completed = rows.map((row) => row.quest);
@@ -208,6 +208,7 @@ export class CourseStore {
       seal: (await this.byId(user.id))?.seal ?? null,
       revision: save.revision ?? 0,
       flares: save.flares ?? [],
+      marks: Object.fromEntries(rows.map((row) => [row.quest, row.mark])),
       voyage: user.paid ? voyageView(save, rows) : undefined,
     };
   }
@@ -272,7 +273,23 @@ export class CourseStore {
       at ? Math.min(Date.now(), Date.parse(at)) : Date.now(),
     );
   }
-  async answer(user: Learner, id: number, moves: number[], flare = false, revision?: number) {
+  // Marks are personal bests reported by the client. They never affect access or the seal.
+  private async raiseMark(tx: Queries, learner: string, id: number, mark: number) {
+    await tx.run(
+      'UPDATE progress SET mark=GREATEST(mark,$3) WHERE learner=$1 AND quest=$2',
+      learner,
+      id,
+      mark,
+    );
+  }
+  async answer(
+    user: Learner,
+    id: number,
+    moves: number[],
+    flare = false,
+    revision?: number,
+    mark = 1,
+  ) {
     await this.allowed(user, id);
     return this.db.transaction(async (tx) => {
       const row = await tx.get<{ voyage: Save }>(
@@ -284,6 +301,8 @@ export class CourseStore {
       if (revision !== undefined) this.checkRevision(save, revision);
       if (!correctMoves(id, moves, save)) return false;
       await this.complete(tx, user.id, id, new Date().toISOString(), true);
+      // A flare or a recalled boss crew rules out a flawless run.
+      await this.raiseMark(tx, user.id, id, flare ? Math.min(mark, 2) : mark);
       if (id >= 8)
         await tx.run(
           'UPDATE progress SET moves=$3,evidence=$4 WHERE learner=$1 AND quest=$2',
@@ -334,6 +353,7 @@ export class CourseStore {
     deaths: Record<string, { event: string; at: string }[]> = {},
     flares: number[] = [],
     ash = false,
+    marks: Record<string, number> = {},
   ) {
     const parsed = deathsSchema.safeParse(deaths);
     if (!parsed.success)
@@ -353,6 +373,9 @@ export class CourseStore {
       for (const [index, id] of freeIds.entries()) {
         if (answers[index] === guestMarkers[index] && prerequisites[id].every((p) => done.has(p))) {
           await this.complete(tx, user.id, id, completionDates[index] ?? null);
+          // A flare caps the mark at silver, as it does for a graded answer.
+          const mark = marks[id] ?? 1;
+          await this.raiseMark(tx, user.id, id, flares.includes(id) ? Math.min(mark, 2) : mark);
           if (!done.has(id)) imported.push(id);
           done.add(id);
         }

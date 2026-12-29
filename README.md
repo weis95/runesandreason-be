@@ -45,6 +45,10 @@ options, measurements, outcome and explanation together. A replay replaces
 that case without changing the original star date. Stars from before move
 recording can be replayed to add evidence.
 
+`004_marks.sql` adds the best mark for each quest. Existing stars start at bronze.
+The client reports the mark, so it is a personal best and never affects access or
+the seal. A replay can raise a mark but never lower it.
+
 Send the account ID as `owner` and the current `revision` with signed-in quest
 answers and voyage orders. Use the revision in the response for the next order.
 A 409 requires refreshing the account and reopening the scene. Clients should
