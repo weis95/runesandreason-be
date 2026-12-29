@@ -347,6 +347,66 @@ export class CourseStore {
       return next;
     });
   }
+  async setBoardName(user: Learner, name: string | null) {
+    try {
+      await this.db.run('UPDATE learners SET board_name=$2 WHERE id=$1', user.id, name);
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505')
+        throw new ConflictException('That name is taken. Try another.');
+      throw e;
+    }
+    return name;
+  }
+  /** The weekly top 50 of opted-in players, plus the viewer's own place. */
+  async board(learner?: string, period: 'week' | 'all' = 'week') {
+    const now = new Date();
+    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const since = period === 'all' ? new Date(0) : monday;
+    const rows = await this.db.all<{
+      learner: string;
+      name: string | null;
+      points: string;
+      place: string;
+    }>(
+      `SELECT b.learner, l.board_name AS name, b.points, b.place FROM (
+        SELECT learner, SUM(points) AS points,
+          RANK() OVER (ORDER BY SUM(points) DESC, MAX(earned_at)) AS place
+        FROM board_points b JOIN learners l ON l.id=b.learner
+        WHERE earned_at>=$1 AND l.board_name IS NOT NULL GROUP BY learner) b
+      JOIN learners l ON l.id=b.learner
+      WHERE b.place<=50 OR b.learner=$2 ORDER BY b.place`,
+      since.toISOString(),
+      learner ?? '',
+    );
+    const me = learner
+      ? await this.db.get<{ board_name: string | null; points: string }>(
+          `SELECT board_name, (SELECT COALESCE(SUM(points),0) FROM board_points
+            WHERE learner=$1 AND earned_at>=$2) AS points FROM learners WHERE id=$1`,
+          learner,
+          since.toISOString(),
+        )
+      : undefined;
+    return {
+      period,
+      week: monday.toISOString().slice(0, 10),
+      top: rows
+        .filter((r) => Number(r.place) <= 50)
+        .map((r) => ({
+          place: Number(r.place),
+          name: r.name!,
+          points: Number(r.points),
+          you: r.learner === learner,
+        })),
+      you: me
+        ? {
+            name: me.board_name,
+            points: Number(me.points),
+            place: Number(rows.find((r) => r.learner === learner)?.place ?? 0) || null,
+          }
+        : undefined,
+    };
+  }
   /** Stars lit by every player since Monday, against a goal that grows with last week. */
   async guildWeek(learner?: string) {
     const now = new Date();
@@ -433,13 +493,25 @@ export class CourseStore {
     );
   }
   // Marks are personal bests reported by the client. They never affect access or the seal.
+  /** Raises a stored mark and returns how many tiers it rose. */
   private async raiseMark(tx: Queries, learner: string, id: number, mark: number) {
-    await tx.run(
-      'UPDATE progress SET mark=GREATEST(mark,$3) WHERE learner=$1 AND quest=$2',
+    const row = await tx.get<{ before: number; after: number }>(
+      `UPDATE progress p SET mark=GREATEST(p.mark,$3) FROM (SELECT mark AS before FROM progress
+        WHERE learner=$1 AND quest=$2 FOR UPDATE) old
+      WHERE p.learner=$1 AND p.quest=$2 RETURNING old.before, p.mark AS after`,
       learner,
       id,
       mark,
     );
+    return row ? row.after - row.before : 0;
+  }
+  private async award(tx: Queries, learner: string, points: number) {
+    if (points > 0)
+      await tx.run(
+        'INSERT INTO board_points(learner,points) VALUES($1,$2)',
+        learner,
+        Math.min(points, 4),
+      );
   }
   async answer(
     user: Learner,
@@ -459,9 +531,16 @@ export class CourseStore {
       const save = row.voyage;
       if (revision !== undefined) this.checkRevision(save, revision);
       if (!correctMoves(id, moves, save)) return false;
+      const fresh = !(await tx.get(
+        'SELECT 1 FROM progress WHERE learner=$1 AND quest=$2',
+        user.id,
+        id,
+      ));
       await this.complete(tx, user.id, id, new Date().toISOString(), true);
       // A flare or a recalled boss crew rules out a flawless run.
-      await this.raiseMark(tx, user.id, id, flare ? Math.min(mark, 2) : mark);
+      const raised = await this.raiseMark(tx, user.id, id, flare ? Math.min(mark, 2) : mark);
+      // Weekly board: one point for a new star and one per mark tier gained.
+      await this.award(tx, user.id, (fresh ? 1 : 0) + raised);
       if (id >= 8)
         await tx.run(
           'UPDATE progress SET moves=$3,evidence=$4 WHERE learner=$1 AND quest=$2',

@@ -656,6 +656,48 @@ describe('rune-and-reason-be (e2e)', () => {
     const anonymous = await request(app.getHttpServer()).get('/course/guild-week').expect(200);
     expect(Object.keys(anonymous.body as object).sort()).toEqual(['goal', 'stars', 'start']);
   });
+  it('lists only opted-in players by chosen name on the board', async () => {
+    const client = request.agent(app.getHttpServer());
+    await client
+      .post('/course/auth/register')
+      .send({
+        email: 'board-e2e@example.test',
+        name: 'Private Person',
+        password: 'example-password',
+        answers: [],
+      })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/course/board/name')
+      .send({ name: 'Nova' })
+      .expect(401);
+    await (
+      await writeFor(client)
+    )('/course/quest/0', { moves: winningMoves[0], mark: 3 }).expect(201);
+    let board = await client.get('/course/board').expect(200);
+    expect(board.body).toMatchObject({
+      period: 'week',
+      you: { name: null, points: 3, place: null },
+    });
+    for (const name of ['ab', '<script>', 'x'.repeat(21), 'http://a.b', ' ', 'a@b.cd'])
+      await client.post('/course/board/name').send({ name }).expect(400);
+    await client.post('/course/board/name').send({ name: '  Nova Star ' }).expect(201);
+    board = await client.get('/course/board?period=all').expect(200);
+    expect(board.body).toMatchObject({
+      period: 'all',
+      you: { name: 'Nova Star', points: 3, place: 1 },
+    });
+    const anonymous = await request(app.getHttpServer()).get('/course/board').expect(200);
+    expect(JSON.stringify(anonymous.body)).not.toMatch(/Private|board-e2e|@/);
+    expect((anonymous.body as { top: { name: string }[] }).top.map((r) => r.name)).toContain(
+      'Nova Star',
+    );
+    await client.post('/course/board/name').send({ name: null }).expect(201);
+    const after = await request(app.getHttpServer()).get('/course/board').expect(200);
+    expect((after.body as { top: { name: string }[] }).top.map((r) => r.name)).not.toContain(
+      'Nova Star',
+    );
+  });
   it('GET /health', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
     expect(res.body).toMatchObject({ status: 'ok', service: 'rune-and-reason-be' });

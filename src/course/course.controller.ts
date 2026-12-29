@@ -404,6 +404,31 @@ export class CourseController {
     const user = await this.store.learner(sessionToken(cookie));
     return this.store.guildWeek(user?.id);
   }
+  @Header('Cache-Control', 'no-store') @Get('board') async board(
+    @Headers('cookie') cookie: string,
+    @Query('period') period = 'week',
+  ) {
+    const user = await this.store.learner(sessionToken(cookie));
+    return this.store.board(user?.id, period === 'all' ? 'all' : 'week');
+  }
+  @Post('board/name') async boardName(@Headers('cookie') cookie: string, @Body() input: unknown) {
+    const user = await this.store.require(sessionToken(cookie));
+    const data = z
+      .object({
+        // Letters, digits, spaces and a few marks; no links, emails or markup.
+        name: z
+          .string()
+          .trim()
+          .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._'-]{1,18}[\p{L}\p{N}]$/u)
+          .nullable(),
+      })
+      .safeParse(input);
+    if (!data.success)
+      throw new BadRequestException(
+        'Use 3 to 20 letters, numbers, spaces, dots, dashes or apostrophes.',
+      );
+    return { name: await this.store.setBoardName(user, data.data.name) };
+  }
   @Post('voyage')
   async voyage(@Headers('cookie') cookie: string, @Body() input: unknown) {
     const user = await this.store.require(sessionToken(cookie));

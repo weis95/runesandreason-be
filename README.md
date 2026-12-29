@@ -54,6 +54,10 @@ schedule and opt-in reminder setting. Reminders are sent at most once a day in
 the player's evening, only while a watch is lit and not yet kept, and each email
 has a one-click stop link (RFC 8058) backed by a random per-player token.
 
+`006_leaderboard.sql` adds the opt-in leaderboard. Players appear only after
+choosing a public name, and can leave at any time. Points come from
+server-graded answers only: one for a new star and one per mark tier gained.
+
 Send the account ID as `owner` and the current `revision` with signed-in quest
 answers and voyage orders. Use the revision in the response for the next order.
 A 409 requires refreshing the account and reopening the scene. Clients should
