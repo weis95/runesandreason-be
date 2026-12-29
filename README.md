@@ -58,6 +58,12 @@ has a one-click stop link (RFC 8058) backed by a random per-player token.
 choosing a public name, and can leave at any time. Points come from
 server-graded answers only: one for a new star and one per mark tier gained.
 
+`007_familiars.sql` adds familiar errands. The signed-in session alone decides
+which player sends or collects an errand, and every write must also name that
+player (`owner`) so a stale tab cannot write for someone else. The server fixes
+the finish time when an errand starts, keeps the sound instruction secret until
+collection, and allows one open errand per familiar.
+
 Send the account ID as `owner` and the current `revision` with signed-in quest
 answers and voyage orders. Use the revision in the response for the next order.
 A 409 requires refreshing the account and reopening the scene. Clients should

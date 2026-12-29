@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { env } from '../config/env.config.js';
 import { CourseStore } from './course.store.js';
+import { returnedCount } from './familiars.js';
 import { invoiceLetter } from './invoice-email.js';
 import { completionLetter, guildLetter } from './player-email.js';
 import { liveCount, rhythmSchema } from './rhythm.js';
@@ -80,7 +81,15 @@ export class CompletionMailer {
           },
           body: JSON.stringify({
             to: learner.email,
-            ...watchLetter(job.learner, r.stop!, learner.name, job.template, r.count, r.embers),
+            ...watchLetter(
+              job.learner,
+              r.stop!,
+              learner.name,
+              job.template,
+              r.count,
+              r.embers,
+              await returnedCount(this.store.db, job.learner),
+            ),
           }),
           signal: AbortSignal.timeout(10000),
         });

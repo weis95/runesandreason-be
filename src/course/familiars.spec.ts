@@ -1,0 +1,114 @@
+import { expect, it } from 'vitest';
+import { testStore } from '../../test/database.js';
+import { errands } from './errands.js';
+import { collectFamiliar, familiars, sendFamiliar } from './familiars.js';
+import { winningMoves } from './quests.js';
+
+it('gives every errand one sound instruction, two flawed ones and a reason for each', () => {
+  expect(new Set(errands.map((e) => e.id)).size).toBe(errands.length);
+  for (const e of errands) {
+    expect(e.options.filter((o) => !o.flaw)).toHaveLength(1);
+    expect(new Set(e.options.map((o) => o.flaw).filter(Boolean)).size).toBe(2);
+    for (const o of e.options) {
+      expect(o.why.length).toBeGreaterThan(30);
+      expect(o.result.length).toBeGreaterThan(20);
+    }
+    // Free errands only depend on the free Atlas quests.
+    expect(e.after).toBeLessThan(8);
+  }
+});
+
+const passTime = (store: Awaited<ReturnType<typeof testStore>>, learner: string) =>
+  store.db.run(
+    "UPDATE familiar_errands SET ends_at=now() - interval '1 second' WHERE learner=$1",
+    learner,
+  );
+
+it('hides the answer, keeps the timer on the server and rewards a sound instruction', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('familiar@example.test', 'Fam', 'hash', 'salt');
+    expect((await familiars(store, user)).slots[0].offer).toBeUndefined();
+    await store.answer(user, 0, winningMoves[0]);
+    const view = await familiars(store, user);
+    const offer = view.slots[0].offer!;
+    expect(offer.id).toBe('flood-summary');
+    expect(JSON.stringify(view)).not.toMatch(/flaw|result|why/);
+    expect(view.slots[1]).toMatchObject({ awake: false, wakesAt: 3 });
+    const sound = offer.options.findIndex((o) => o.startsWith('Summarize'));
+    await expect(
+      sendFamiliar(store, user, { slot: 1, errand: offer.id, choice: sound, hours: 3 }),
+    ).rejects.toThrow('asleep');
+    const sent = await sendFamiliar(store, user, {
+      slot: 0,
+      errand: offer.id,
+      choice: sound,
+      hours: 3,
+    });
+    expect(sent.slots[0].running).toMatchObject({ hours: 3, ready: false });
+    await expect(
+      sendFamiliar(store, user, { slot: 0, errand: offer.id, choice: sound, hours: 3 }),
+    ).rejects.toThrow('already');
+    await expect(collectFamiliar(store, user, 0)).rejects.toThrow('not returned');
+    await store.db.run(
+      'UPDATE learners SET rhythm=$2 WHERE id=$1',
+      user.id,
+      JSON.stringify({ embers: 1, count: 3, best: 3, last: '2026-12-29', review: {} }),
+    );
+    await passTime(store, user.id);
+    const back = await collectFamiliar(store, user, 0);
+    expect(back.report).toMatchObject({ success: true, rewards: { ember: true, trust: true } });
+    expect(back.view.trust).toBe(1);
+    expect((await store.rhythm(user.id)).embers).toBe(2);
+    await expect(collectFamiliar(store, user, 0)).rejects.toThrow('not returned');
+  } finally {
+    await store.onModuleDestroy();
+  }
+});
+
+it('returns a flawed instruction as a failure with the sound version and lets the player retry', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('familiar-fail@example.test', 'Fam', 'hash', 'salt');
+    await store.answer(user, 0, winningMoves[0]);
+    const offer = (await familiars(store, user)).slots[0].offer!;
+    const vague = offer.options.findIndex((o) => o.startsWith('Read the reports'));
+    await sendFamiliar(store, user, { slot: 0, errand: offer.id, choice: vague, hours: 0.25 });
+    await passTime(store, user.id);
+    const back = await collectFamiliar(store, user, 0);
+    expect(back.report).toMatchObject({
+      success: false,
+      flaw: 'No clear goal',
+      rewards: { ember: false, points: 0, trust: false },
+    });
+    expect(back.report.sound).toMatch(/^Summarize/);
+    const retry = back.view.slots[0].offer!;
+    expect(retry).toMatchObject({ id: 'flood-summary', retry: true });
+    await expect(
+      sendFamiliar(store, user, { slot: 0, errand: 'ledger-check', choice: 0, hours: 3 }),
+    ).rejects.toThrow('no longer on offer');
+  } finally {
+    await store.onModuleDestroy();
+  }
+});
+
+it('caps leaderboard points from overnight errands at one a day', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('familiar-night@example.test', 'Fam', 'hash', 'salt');
+    await store.answer(user, 0, winningMoves[0]);
+    await store.answer(user, 1, winningMoves[1]);
+    const points: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      const offer = (await familiars(store, user)).slots[0].offer!;
+      const errand = errands.find((e) => e.id === offer.id)!;
+      const sound = offer.options.indexOf(errand.options.find((o) => !o.flaw)!.text);
+      await sendFamiliar(store, user, { slot: 0, errand: offer.id, choice: sound, hours: 9 });
+      await passTime(store, user.id);
+      points.push((await collectFamiliar(store, user, 0)).report.rewards.points);
+    }
+    expect(points).toEqual([2, 0]);
+  } finally {
+    await store.onModuleDestroy();
+  }
+});

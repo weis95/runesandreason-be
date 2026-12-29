@@ -29,6 +29,7 @@ import { env } from '../config/env.config.js';
 import { CourseStore, deathsSchema } from './course.store.js';
 import type { Frame } from './encounter-frame.js';
 import { encounter } from './encounters.js';
+import { collectFamiliar, familiars, sendFamiliar } from './familiars.js';
 import { queuePaidInvoice } from './invoice-email.js';
 import { inspectPlan } from './missions.js';
 import { advanced, correctMoves, freeIds, resultNote, retryHint } from './quests.js';
@@ -428,6 +429,40 @@ export class CourseController {
         'Use 3 to 20 letters, numbers, spaces, dots, dashes or apostrophes.',
       );
     return { name: await this.store.setBoardName(user, data.data.name) };
+  }
+  @Header('Cache-Control', 'private, no-store') @Get('familiars') async familiarView(
+    @Headers('cookie') cookie: string,
+  ) {
+    return familiars(this.store, await this.store.require(sessionToken(cookie)));
+  }
+  @Post('familiars/send') async familiarSend(
+    @Headers('cookie') cookie: string,
+    @Body() input: unknown,
+  ) {
+    const user = await this.store.require(sessionToken(cookie));
+    const data = z
+      .object({
+        slot: z.int().min(0).max(2),
+        errand: z.string().max(40),
+        choice: z.int().min(0).max(2),
+        hours: z.union([z.literal(0.25), z.literal(3), z.literal(9)]),
+        owner: z.uuid(),
+      })
+      .safeParse(input);
+    if (!data.success) throw new BadRequestException();
+    // The session decides who sends; the owner check stops a stale tab writing as another player.
+    requireSamePlayer(user.id, data.data.owner);
+    return sendFamiliar(this.store, user, data.data);
+  }
+  @Post('familiars/collect') async familiarCollect(
+    @Headers('cookie') cookie: string,
+    @Body() input: unknown,
+  ) {
+    const user = await this.store.require(sessionToken(cookie));
+    const data = z.object({ slot: z.int().min(0).max(2), owner: z.uuid() }).safeParse(input);
+    if (!data.success) throw new BadRequestException();
+    requireSamePlayer(user.id, data.data.owner);
+    return collectFamiliar(this.store, user, data.data.slot);
   }
   @Post('voyage')
   async voyage(@Headers('cookie') cookie: string, @Body() input: unknown) {

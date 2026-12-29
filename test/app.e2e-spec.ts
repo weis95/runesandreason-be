@@ -698,6 +698,54 @@ describe('rune-and-reason-be (e2e)', () => {
       'Nova Star',
     );
   });
+  it('binds familiar errands to the signed-in player and keeps the answer hidden', async () => {
+    const register = async (email: string) => {
+      const agent = request.agent(app.getHttpServer());
+      await agent
+        .post('/course/auth/register')
+        .send({ email, name: 'Fam', password: 'example-password', answers: [] })
+        .expect(201);
+      return agent;
+    };
+    const ada = await register('fam-ada@example.test');
+    const eve = await register('fam-eve@example.test');
+    const anonymous = request(app.getHttpServer());
+    await anonymous.get('/course/familiars').expect(401);
+    await anonymous.post('/course/familiars/send').send({}).expect(401);
+    await (await writeFor(ada))('/course/quest/0', { moves: winningMoves[0] }).expect(201);
+    const adaId = accountOf(await ada.get('/course/me')).id;
+    const eveId = accountOf(await eve.get('/course/me')).id;
+    const view = await ada.get('/course/familiars').expect(200);
+    const offer = (view.body as { slots: { offer: { id: string; options: string[] } }[] }).slots[0]
+      .offer;
+    expect(JSON.stringify(view.body)).not.toMatch(/"(flaw|result|why|success)"/);
+    expect(view.headers['cache-control']).toContain('no-store');
+    const send = { slot: 0, errand: offer.id, choice: 0, hours: 0.25 };
+    // Missing owner, another player's owner, or an offer the player does not have.
+    await ada.post('/course/familiars/send').send(send).expect(400);
+    await ada
+      .post('/course/familiars/send')
+      .send({ ...send, owner: eveId })
+      .expect(409);
+    await eve
+      .post('/course/familiars/send')
+      .send({ ...send, owner: eveId })
+      .expect(409);
+    await ada
+      .post('/course/familiars/send')
+      .send({ ...send, hours: 0.01, owner: adaId })
+      .expect(400);
+    await ada
+      .post('/course/familiars/send')
+      .send({ ...send, owner: adaId })
+      .expect(201);
+    // Eve cannot see or collect Ada's familiar, and Ada cannot collect early.
+    const eveView = await eve.get('/course/familiars').expect(200);
+    expect((eveView.body as { slots: { running?: unknown }[] }).slots[0].running).toBeUndefined();
+    await eve.post('/course/familiars/collect').send({ slot: 0, owner: eveId }).expect(409);
+    await eve.post('/course/familiars/collect').send({ slot: 0, owner: adaId }).expect(409);
+    await ada.post('/course/familiars/collect').send({ slot: 0, owner: adaId }).expect(409);
+  });
   it('GET /health', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
     expect(res.body).toMatchObject({ status: 'ok', service: 'rune-and-reason-be' });

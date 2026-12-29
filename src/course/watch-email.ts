@@ -77,8 +77,17 @@ export function watchLetter(
   template: number,
   count: number,
   embers: number,
+  returned = 0,
 ) {
   const copy = templates[template % templateCount](name, count, embers);
+  // A familiar waiting at home rides along in the same email, never in a separate one.
+  if (returned > 0)
+    copy.paragraphs = [
+      ...copy.paragraphs,
+      returned === 1
+        ? 'Your familiar is back from its errand with a report for you.'
+        : `${returned} familiars are back from their errands with reports for you.`,
+    ];
   return playerEmail({
     ...copy,
     art: 'seal',
