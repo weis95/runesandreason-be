@@ -161,7 +161,6 @@ www to the apex. Keep API calls on the frontend's same-origin rewrite at
 ```dotenv
 SITE_URL=https://runeandreason.com
 BE_URL=https://api.runeandreason.com
-NEXT_PUBLIC_GRAPHQL_URL=https://api.runeandreason.com/graphql
 ```
 
 Do not cache `/admin`, `/api/course/*` or responses with Set-Cookie at the

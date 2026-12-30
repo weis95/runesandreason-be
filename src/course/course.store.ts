@@ -551,14 +551,6 @@ export class CourseStore {
     );
     return !!row && row.before < 3 && row.after >= 3;
   }
-  private async award(tx: Queries, learner: string, points: number) {
-    if (points > 0)
-      await tx.run(
-        'INSERT INTO board_points(learner,points) VALUES($1,$2)',
-        learner,
-        Math.min(points, 4),
-      );
-  }
   async answer(
     user: Learner,
     id: number,
@@ -579,16 +571,12 @@ export class CourseStore {
       const save = row.voyage;
       if (revision !== undefined) this.checkRevision(save, revision);
       if (!correctMoves(id, moves, save)) return false;
-      const fresh = !(await tx.get(
-        'SELECT 1 FROM progress WHERE learner=$1 AND quest=$2',
-        user.id,
-        id,
-      ));
-      await this.complete(tx, user.id, id, new Date().toISOString(), true);
+      const fresh = await this.complete(tx, user.id, id, new Date().toISOString(), true);
       // A flare or a recalled boss crew rules out a flawless run.
       const firstGold = await this.raiseMark(tx, user.id, id, flare ? Math.min(mark, 2) : mark);
       // Marks are reported by the player, so only a newly graded star scores on the board.
-      if (fresh) await this.award(tx, user.id, 1);
+      if (fresh)
+        await tx.run('INSERT INTO board_points(learner,quest,points) VALUES($1,$2,1)', user.id, id);
       // Remember when gold was first earned; embers rekindle only from today's gold.
       if (firstGold)
         await tx.run(
@@ -636,7 +624,7 @@ export class CourseStore {
     completedAt: string | null,
     graded = false,
   ) {
-    await tx.run(
+    const inserted = await tx.run(
       'INSERT INTO progress(learner,quest,completed_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
       learner,
       id,
@@ -649,6 +637,7 @@ export class CourseStore {
         new Date().toISOString().slice(0, 10),
         learner,
       );
+    return inserted === 1;
   }
   async merge(
     user: Learner,

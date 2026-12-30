@@ -8,6 +8,7 @@ import { guildTrials } from './guild-trials.js';
 import {
   chain,
   compare,
+  comparePupils,
   court,
   cut,
   file,
@@ -220,16 +221,9 @@ export const missions: Record<number, Challenge[]> = {
     ),
   ],
   24: [
-    compare(
+    comparePupils(
       'Over the mountain',
       'The tower has a fixed supply of coal. Compare the readers and choose the one that gets the most answers right within budget.',
-      ['Correct / 100', 'Coal per shift'],
-      [
-        ['Teacher', 97, 16],
-        ['Small pupil', 90, 4],
-        ['Distilled pupil', 94, 6],
-        ['Large pupil', 95, 9],
-      ],
       6,
       'Distillation can move some of the teacher’s skill to a cheaper student. Compare on the same requests.',
       'The pupil takes the ridge. It handles familiar calls cheaply but still struggles with winter names.',

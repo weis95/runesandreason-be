@@ -723,13 +723,14 @@ describe('rune-and-reason-be (e2e)', () => {
     const fight = await client.get('/course/quest/5').expect(200);
     const challenge = (fight.body as { challenge: { quest: number; choices: string[] } }).challenge;
     expect(challenge.quest).toBe(0);
-    expect([...challenge.choices].sort()).toEqual([...choices].sort());
-    expect(challenge.choices.every((text, index) => text !== choices[index])).toBe(true);
+    expect(challenge.choices.every((text) => !choices.includes(text))).toBe(true);
+    expect(challenge).not.toHaveProperty('reflection');
+    expect(challenge).not.toHaveProperty('principle');
     const counter = {
       owner,
       day,
       boss: 5,
-      choice: challenge.choices.findIndex((c) => c.startsWith('The bell followed')),
+      choice: challenge.choices.findIndex((c) => c.startsWith('Which calendar')),
     };
     const right = await client.post('/course/explain/0').send(counter).expect(201);
     expect(right.body).toMatchObject({ guard: true, weak: [], explained: [0], ember: false });

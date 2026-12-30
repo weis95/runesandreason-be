@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { applications } from './applications.js';
+import { choiceOrder } from './choice-order.js';
 import type { CourseStore, Learner } from './course.store.js';
 import { explanations } from './explain-content.js';
 import { enrol, keepWatch, schedule } from './rhythm.js';
@@ -10,35 +11,31 @@ import { explanationProgress, isBoss, targetFor } from './weak-spots.js';
  * The content and the right answer stay on the server. The browser gets the question and the
  * choices in a shuffled order, sends back a position, and only then learns the verdict.
  */
-function order(seed: string) {
-  const h = createHash('sha256').update(seed).digest();
-  const shown = [0, 1, 2];
-  for (let i = 2; i > 0; i--) {
-    const j = h[i] % (i + 1);
-    [shown[i], shown[j]] = [shown[j], shown[i]];
-  }
-  return shown;
-}
 const seedFor = (quest: number, learner?: string) =>
   'explain:' + (learner ?? 'guest') + ':' + quest;
 
 // Rotate all three choices for the boss, so memorizing a letter cannot solve the challenge.
 function shownFor(quest: number, learner?: string, boss?: number) {
   const seed = seedFor(quest, learner);
-  const original = order(seed);
+  const original = choiceOrder(seed);
   if (boss === undefined) return original;
-  const offset = 1 + (order(seed + ':boss:' + boss)[0] % 2);
+  const offset = 1 + (choiceOrder(seed + ':boss:' + boss)[0] % 2);
   return [...original.slice(offset), ...original.slice(0, offset)];
 }
 
 export function prompt(quest: number, learner?: string, boss?: number) {
   const e = explanations[quest];
   if (!e) return undefined;
-  return {
-    quest,
-    question: e.question,
-    choices: shownFor(quest, learner, boss).map((i) => e.choices[i].text),
-  };
+  const order = shownFor(quest, learner, boss);
+  if (boss !== undefined) {
+    const [question, answer, second, third] = applications[quest];
+    // Map the new case onto the same correct index before rotating. An already-open
+    // fight still grades correctly across a rolling release.
+    const alternatives = [second, third];
+    const choices = e.choices.map((c) => (c.contrast ? alternatives.shift()! : answer));
+    return { quest, question, choices: order.map((i) => choices[i]) };
+  }
+  return { quest, question: e.question, choices: order.map((i) => e.choices[i].text) };
 }
 
 /** Grades a shown position and returns the explanation for it. */
@@ -49,13 +46,16 @@ function grade(quest: number, position: number, learner?: string, boss?: number)
   const picked = e.choices[shown[position]];
   if (!picked) throw new ConflictException('Choose one of the reasons shown.');
   const right = shown.findIndex((i) => !e.choices[i].contrast);
+  const [question, answer, , , why] = applications[quest];
   return {
     choice: shown[position],
     verdict: {
       correct: !picked.contrast,
       right,
-      contrast: picked.contrast,
-      principle: e.principle,
+      contrast: boss === undefined ? picked.contrast : undefined,
+      principle: boss === undefined ? e.principle : why,
+      // Never send the transfer example before a successful explanation.
+      reflection: boss === undefined && !picked.contrast ? { question, answer, why } : undefined,
     },
   };
 }
@@ -66,7 +66,7 @@ export function explainAsGuest(quest: number, position: number) {
   return { ...grade(quest, position).verdict, ember: false };
 }
 
-/** The boss repeats a missed principle with a fresh order of choices. */
+/** The boss tests a missed principle in a different situation. */
 export async function bossChallenge(store: CourseStore, user: Learner, boss: number) {
   if (!isBoss(boss)) return;
   const quest = await targetFor(store.db, user.id, boss);
@@ -105,14 +105,15 @@ export async function explain(
       quest,
     );
     await tx.run(
-      `INSERT INTO explanations(learner,quest,choice,correct,misses) VALUES($1,$2,$3,$4,$5)
-      ON CONFLICT (learner,quest) DO UPDATE SET choice=$3, correct=$4, answered_at=now(),
+      `INSERT INTO explanations(learner,quest,choice,correct,misses,boss) VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (learner,quest) DO UPDATE SET choice=$3, correct=$4, boss=$6, answered_at=now(),
         misses=CASE WHEN $4 THEN 0 ELSE LEAST(32767, explanations.misses + 1) END`,
       user.id,
       quest,
       choice,
       verdict.correct,
       verdict.correct ? 0 : 1,
+      boss ?? null,
     );
     let ember = false;
     // A replay can repair a missed principle, but can never claim a first-answer ember.

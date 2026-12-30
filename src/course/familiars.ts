@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { createHash } from 'node:crypto';
 import type { Queries } from '../database/database.js';
+import { choiceOrder } from './choice-order.js';
 import type { CourseStore, Learner } from './course.store.js';
 import { errandById, errands, flawNames } from './errands.js';
 import { rhythmSchema } from './rhythm.js';
@@ -26,15 +26,7 @@ interface Row {
 
 /** The order options are shown in, so the sound instruction is not always in the same place. */
 function order(learner: string, errand: string, attempt: number) {
-  const h = createHash('sha256')
-    .update(learner + errand + attempt)
-    .digest();
-  const shown = [0, 1, 2];
-  for (let i = 2; i > 0; i--) {
-    const j = h[i] % (i + 1);
-    [shown[i], shown[j]] = [shown[j], shown[i]];
-  }
-  return shown;
+  return choiceOrder(learner + errand + attempt);
 }
 
 async function state(db: Queries, learner: string) {

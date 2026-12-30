@@ -1,6 +1,32 @@
 import { expect, it } from 'vitest';
 import { testStore } from '../../test/database.js';
-import { winningMoves } from './quests.js';
+import { guestMarkers, winningMoves } from './quests.js';
+
+it('keeps marks personal and attributes exactly one point to a newly graded quest', async () => {
+  const store = await testStore();
+  try {
+    const user = await store.create('marks@example.test', 'Marks', 'hash', 'salt');
+    await store.merge(user, guestMarkers.slice(0, 1), [], {}, [], false, { 0: 4 });
+    await store.answer(user, 0, winningMoves[0], false, undefined, 4);
+    await Promise.all(
+      [1, 4, 3].map((mark) => store.answer(user, 1, winningMoves[1], false, undefined, mark)),
+    );
+    expect((await store.view(user)).marks).toMatchObject({ 0: 4, 1: 4 });
+    const scores = await store.db.all(
+      'SELECT quest,points FROM board_points WHERE learner=$1',
+      user.id,
+    );
+    expect(scores).toEqual([{ quest: 1, points: 1 }]);
+    await expect(
+      store.db.run('INSERT INTO board_points(learner,quest,points) VALUES($1,1,1)', user.id),
+    ).rejects.toMatchObject({ code: '23505' });
+    await expect(
+      store.db.run('INSERT INTO board_points(learner,quest,points) VALUES($1,2,4)', user.id),
+    ).rejects.toMatchObject({ code: '23514' });
+  } finally {
+    await store.onModuleDestroy();
+  }
+});
 
 it('ranks only opted-in players by newly graded stars, not self-reported marks', async () => {
   const store = await testStore();

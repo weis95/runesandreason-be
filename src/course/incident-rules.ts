@@ -207,6 +207,30 @@ export function compare(
     accepts,
   );
 }
+/** Both routes compare the same readers. Keeping the clerk changes the available coal. */
+export function comparePupils(
+  title: string,
+  task: string,
+  budget: number,
+  hint: string,
+  effect: string,
+) {
+  return compare(
+    title,
+    task,
+    ['Correct / 100', 'Coal per shift'],
+    [
+      ['Teacher', 97, 16],
+      ['Small pupil', 90, 4],
+      ['Distilled pupil', 94, 6],
+      ['Large pupil', 95, 9],
+    ],
+    budget,
+    hint,
+    effect,
+  );
+}
+
 export function shift(
   title: string,
   task: string,

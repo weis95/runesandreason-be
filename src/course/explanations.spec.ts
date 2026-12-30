@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
 import { testStore } from '../../test/database.js';
+import { applications } from './applications.js';
+import { region } from './districts.js';
 import { explanations } from './explain-content.js';
 import { bossChallenge, explain, explainAsGuest, prompt } from './explanations.js';
 import { winningMoves } from './quests.js';
+import { isBoss } from './weak-spots.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -19,6 +22,31 @@ it('has one right reason, two contrasted wrong ones and a principle for every qu
   }
 });
 
+it('offers a different case for each principle without teaching the answer before a fight', () => {
+  expect(new Set(Object.values(applications).map(([question]) => question)).size).toBe(104);
+  for (let id = 0; id < 104; id++) {
+    const [question, answer, second, third, why] = applications[id];
+    expect(question.endsWith('?'), String(id)).toBe(true);
+    expect(new Set([answer, second, third]).size).toBe(3);
+    const words = (s: string) => s.split(' ').length;
+    expect(words(answer), String(id)).toBeLessThanOrEqual(
+      1.25 * Math.max(words(second), words(third)),
+    );
+    expect(why.length).toBeGreaterThan(30);
+    if (isBoss(id)) continue;
+    const boss = id < 8 ? 5 : 28 + region(id) * 15;
+    for (const learner of ['Senn', 'Mara', 'Ren']) {
+      const original = prompt(id, learner)!;
+      const challenge = prompt(id, learner, boss)!;
+      expect(challenge.question).toBe(question);
+      expect(challenge.question).not.toBe(original.question);
+      expect(challenge.choices.some((c) => original.choices.includes(c))).toBe(false);
+      const right = explanations[id].choices.find((c) => !c.contrast)!.text;
+      expect(challenge.choices.indexOf(answer)).not.toBe(original.choices.indexOf(right));
+    }
+  }
+});
+
 it('sends the question and choices without the answer key', () => {
   const p = prompt(6, 'learner-a')!;
   expect(p.choices).toHaveLength(3);
@@ -30,6 +58,8 @@ it('grades guests without storing or rewarding anything', () => {
   const right = p.choices.findIndex((c) => c.startsWith('The bell followed'));
   expect(explainAsGuest(0, right)).toMatchObject({ correct: true, right, ember: false });
   expect(explainAsGuest(0, (right + 1) % 3)).toMatchObject({ correct: false, right });
+  expect(explainAsGuest(0, right).reflection?.question).toContain('curfew');
+  expect(explainAsGuest(0, (right + 1) % 3).reflection).toBeUndefined();
   expect(() => explainAsGuest(40, 0)).toThrow('Sign in');
 });
 
@@ -141,7 +171,22 @@ it('targets repeated mistakes first and shares the daily ember with new gold mar
     await attempt(0, false);
     expect(await bossChallenge(store, user, 5)).toMatchObject({ quest: 2 });
     expect(await attempt(2, true)).toMatchObject({ learned: true, ember: false, weak: [0] });
-    expect(await bossChallenge(store, user, 5)).toMatchObject({ quest: 0 });
+    const challenge = (await bossChallenge(store, user, 5))!;
+    expect(challenge).toMatchObject({ quest: 0 });
+    const right = challenge.choices.indexOf(applications[0][1]);
+    const guard = await explain(store, user, { quest: 0, boss: 5, day, choice: right });
+    expect(guard).toMatchObject({
+      guard: true,
+      ember: false,
+      right,
+      principle: applications[0][4],
+    });
+    expect(guard.reflection).toBeUndefined();
+    const recorded = () =>
+      store.db.get('SELECT boss,correct FROM explanations WHERE learner=$1 AND quest=0', user.id);
+    expect(await recorded()).toEqual({ boss: 5, correct: true });
+    await attempt(0, false);
+    expect(await recorded()).toEqual({ boss: null, correct: false });
     await store.answer(user, 5, winningMoves[5]);
     expect(await bossChallenge(store, user, 5)).toBeUndefined();
   } finally {

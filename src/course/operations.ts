@@ -1,5 +1,5 @@
 import type { Challenge } from './incident-rules.js';
-import { compare, mask } from './incident-rules.js';
+import { compare, comparePupils, mask } from './incident-rules.js';
 import type { Field } from './incident.js';
 import { invention } from './inventions.js';
 
@@ -1005,16 +1005,9 @@ export const returns: Record<number, [number, Challenge]> = {
   ],
   24: [
     22,
-    compare(
+    comparePupils(
       'A daybook costs coal',
       'Keeping the weather clerk costs two of your six coal. Pick the most accurate pupil you can still afford.',
-      ['Correct / 100', 'Coal per shift'],
-      [
-        ['Teacher', 97, 16],
-        ['Small pupil', 90, 4],
-        ['Distilled pupil', 94, 6],
-        ['Large pupil', 95, 9],
-      ],
       4,
       'Reserve the clerk’s two coal before hiring a pupil.',
       'The pupil misses “moor at ebb”. Your daybook supplies the missing tide.',
