@@ -81,7 +81,7 @@ jobs:
           name: api-${{ github.sha }}
           path: ${{ runner.temp }}
       - run: docker load -i "$RUNNER_TEMP/api.tar.gz"
-      - uses: aws-actions/configure-aws-credentials@v6.3.2
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
